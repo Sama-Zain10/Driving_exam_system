@@ -1,7 +1,9 @@
-import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
+
+import '../../../../core/widgets/picked_image.dart';
 import '../providers/categories_provider.dart';
 
 class AddCategoryScreen extends StatefulWidget {
@@ -15,7 +17,10 @@ class _AddCategoryScreenState extends State<AddCategoryScreen> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   final _picker = ImagePicker();
+
   String? _imagePath;
+  bool _isPickingImage = false;
+  bool _isSaving = false;
 
   @override
   void dispose() {
@@ -24,101 +29,412 @@ class _AddCategoryScreenState extends State<AddCategoryScreen> {
   }
 
   Future<void> _pickImage(ImageSource source) async {
-    final picked = await _picker.pickImage(source: source, imageQuality: 80);
-    if (picked != null) {
-      setState(() => _imagePath = picked.path);
+    try {
+      setState(() => _isPickingImage = true);
+
+      final picked = await _picker.pickImage(
+        source: source,
+        imageQuality: 80,
+      );
+
+      if (!mounted) return;
+
+      if (picked != null) {
+        setState(() {
+          _imagePath = picked.path;
+        });
+      }
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not select image. Please try again.'),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isPickingImage = false);
+      }
     }
   }
 
   void _showSourceSheet() {
     showModalBottomSheet(
       context: context,
-      builder: (_) => SafeArea(
-        child: Wrap(
-          children: [
-            ListTile(
-              leading: const Icon(Icons.photo_library),
-              title: const Text('Choose from gallery'),
-              onTap: () {
-                Navigator.pop(context);
-                _pickImage(ImageSource.gallery);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.camera_alt),
-              title: const Text('Take a photo'),
-              onTap: () {
-                Navigator.pop(context);
-                _pickImage(ImageSource.camera);
-              },
-            ),
-          ],
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(24),
         ),
       ),
+      builder: (sheetContext) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 42,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.grey.shade300,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                const Text(
+                  'Choose Image Source',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF173B67),
+                  ),
+                ),
+                const SizedBox(height: 18),
+                _ImageSourceTile(
+                  icon: Icons.photo_library_outlined,
+                  title: 'Choose from gallery',
+                  subtitle: 'Select an existing image',
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    _pickImage(ImageSource.gallery);
+                  },
+                ),
+                const SizedBox(height: 10),
+                _ImageSourceTile(
+                  icon: Icons.camera_alt_outlined,
+                  title: 'Take a photo',
+                  subtitle: 'Use your device camera',
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    _pickImage(ImageSource.camera);
+                  },
+                ),
+                const SizedBox(height: 10),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 
   void _save() {
+    if (_isSaving) return;
+
     if (!_formKey.currentState!.validate()) return;
-    context
-        .read<CategoriesProvider>()
-        .addCategory(_nameController.text.trim(), _imagePath);
-    Navigator.pop(context);
+
+    setState(() => _isSaving = true);
+
+    try {
+      context.read<CategoriesProvider>().addCategory(
+            _nameController.text.trim(),
+            _imagePath,
+          );
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Category added successfully'),
+        ),
+      );
+
+      Navigator.pop(context);
+    } catch (e) {
+      setState(() => _isSaving = false);
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not add category. Please try again.'),
+        ),
+      );
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Add Category')),
-      body: Padding(
-        padding: const EdgeInsets.all(16),
+      appBar: AppBar(
+        title: const Text('Add Category'),
+      ),
+      body: SafeArea(
         child: Form(
           key: _formKey,
-          child: Column(
+          child: ListView(
+            padding: const EdgeInsets.all(20),
             children: [
-              GestureDetector(
-                onTap: _showSourceSheet,
-                child: Container(
-                  height: 180,
-                  width: double.infinity,
-                  decoration: BoxDecoration(
-                    border: Border.all(color: Colors.grey),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: _imagePath == null
-                      ? const Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(Icons.add_a_photo, size: 40),
-                            SizedBox(height: 8),
-                            Text('Tap to add image'),
-                          ],
-                        )
-                      : ClipRRect(
-                          borderRadius: BorderRadius.circular(12),
-                          child: Image.file(File(_imagePath!),
-                              fit: BoxFit.cover),
-                        ),
+              const Text(
+                'Create a License Category',
+                style: TextStyle(
+                  fontSize: 23,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF173B67),
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 7),
+              const Text(
+                'Add a category name and an image to organize your driving exams.',
+                style: TextStyle(
+                  color: Color(0xFF718096),
+                  height: 1.5,
+                ),
+              ),
+              const SizedBox(height: 26),
+
+              // Image section
+              const _FieldLabel(
+                title: 'Category Image',
+                subtitle: 'Add a representative image (optional)',
+              ),
+              const SizedBox(height: 12),
+
+              GestureDetector(
+                onTap: _isPickingImage ? null : _showSourceSheet,
+                child: Container(
+                  height: 210,
+                  width: double.infinity,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFEAF0F8),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: const Color(0xFFD9E2EF),
+                      width: 1.3,
+                    ),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: _isPickingImage
+                      ? const Center(
+                          child: CircularProgressIndicator(
+                            color: Color(0xFF18A999),
+                          ),
+                        )
+                      : _imagePath == null
+                          ? const Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  Icons.add_photo_alternate_outlined,
+                                  size: 54,
+                                  color: Color(0xFF173B67),
+                                ),
+                                SizedBox(height: 12),
+                                Text(
+                                  'Tap to upload an image',
+                                  style: TextStyle(
+                                    color: Color(0xFF173B67),
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                SizedBox(height: 5),
+                                Text(
+                                  'Gallery or Camera',
+                                  style: TextStyle(
+                                    color: Color(0xFF718096),
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
+                            )
+                          : Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                PickedImage(path: _imagePath!),
+                                Positioned(
+                                  bottom: 12,
+                                  right: 12,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 9,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white,
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    child: const Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          Icons.edit_outlined,
+                                          size: 16,
+                                          color: Color(0xFF173B67),
+                                        ),
+                                        SizedBox(width: 6),
+                                        Text(
+                                          'Change image',
+                                          style: TextStyle(
+                                            color: Color(0xFF173B67),
+                                            fontWeight: FontWeight.w600,
+                                            fontSize: 12,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                ),
+              ),
+
+              const SizedBox(height: 28),
+
+              // Category name
+              const _FieldLabel(
+                title: 'Category Name',
+                subtitle: 'Enter a clear name for this license category',
+              ),
+              const SizedBox(height: 12),
+
               TextFormField(
                 controller: _nameController,
-                decoration: const InputDecoration(labelText: 'Category name'),
-                validator: (v) =>
-                    (v == null || v.trim().isEmpty) ? 'Enter a name' : null,
+                textCapitalization: TextCapitalization.words,
+                textInputAction: TextInputAction.done,
+                decoration: const InputDecoration(
+                  hintText: 'e.g. Private License',
+                  prefixIcon: Icon(Icons.drive_eta_outlined),
+                ),
+                validator: (value) {
+                  if (value == null || value.trim().isEmpty) {
+                    return 'Please enter a category name';
+                  }
+
+                  if (value.trim().length < 2) {
+                    return 'Category name must be at least 2 characters';
+                  }
+
+                  return null;
+                },
               ),
-              const SizedBox(height: 24),
+
+              const SizedBox(height: 32),
+
+              // Save button
               SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: _save,
-                  child: const Text('Save'),
+                height: 54,
+                child: FilledButton.icon(
+                  onPressed: _isSaving ? null : _save,
+                  icon: _isSaving
+                      ? const SizedBox(
+                          width: 19,
+                          height: 19,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Icon(Icons.check_circle_outline),
+                  label: Text(
+                    _isSaving ? 'Saving...' : 'Save Category',
+                  ),
+                ),
+              ),
+
+              const SizedBox(height: 12),
+
+              SizedBox(
+                height: 50,
+                child: OutlinedButton(
+                  onPressed: _isSaving
+                      ? null
+                      : () => Navigator.pop(context),
+                  child: Text(
+                    'Cancel',
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: const Color(0xFF173B67),
+                    ),
+                  ),
                 ),
               ),
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _FieldLabel extends StatelessWidget {
+  final String title;
+  final String subtitle;
+
+  const _FieldLabel({
+    required this.title,
+    required this.subtitle,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: const TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.bold,
+            color: Color(0xFF173B67),
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          subtitle,
+          style: const TextStyle(
+            fontSize: 12,
+            color: Color(0xFF718096),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ImageSourceTile extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  const _ImageSourceTile({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      onTap: onTap,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+      ),
+      tileColor: const Color(0xFFF5F7FB),
+      leading: Container(
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: const Color(0xFFE4F5F2),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Icon(
+          icon,
+          color: const Color(0xFF18A999),
+        ),
+      ),
+      title: Text(
+        title,
+        style: const TextStyle(
+          fontWeight: FontWeight.w600,
+          color: Color(0xFF173B67),
+        ),
+      ),
+      subtitle: Text(subtitle),
+      trailing: const Icon(
+        Icons.chevron_right,
+        color: Color(0xFF718096),
       ),
     );
   }

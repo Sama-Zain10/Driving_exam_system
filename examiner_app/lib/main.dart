@@ -1,31 +1,37 @@
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
 import 'core/theme/app_theme.dart';
 import 'features/categories/presentation/providers/categories_provider.dart';
-import 'features/categories/presentation/screens/categories_screen.dart';
 import 'features/exams/presentation/providers/exams_provider.dart';
+import 'features/home/presentation/screens/examiner_home_screen.dart';
+
 void main() {
-  runApp(
-    MultiProvider(
-      providers: [
-        ChangeNotifierProvider(create: (_) => CategoriesProvider()),
-        ChangeNotifierProvider(create: (_) => ExamsProvider()),
-      ],
-      child: const ExaminerApp(),
-    ),
-  );
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(const ExaminerAppRoot());
 }
 
-class ExaminerApp extends StatelessWidget {
-  const ExaminerApp({super.key});
+class ExaminerAppRoot extends StatelessWidget {
+  const ExaminerAppRoot({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Examiner App',
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.light,
-      home: const CategoriesScreen(),
+    return MultiProvider(
+      providers: [
+        ChangeNotifierProvider(
+          create: (_) => CategoriesProvider(),
+        ),
+        ChangeNotifierProvider(
+          create: (_) => ExamsProvider(),
+        ),
+      ],
+      child: MaterialApp(
+        title: 'Driving Theory - Examiner',
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.light,
+        home: const ExaminerHomeScreen(),
+      ),
     );
   }
 }

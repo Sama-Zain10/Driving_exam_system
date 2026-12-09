@@ -1,3 +1,4 @@
+
 import 'package:flutter/foundation.dart';
 import '../../data/models/category_model.dart';
 
@@ -11,11 +12,33 @@ class CategoriesProvider extends ChangeNotifier {
   List<CategoryModel> get categories => List.unmodifiable(_categories);
 
   void addCategory(String name, String? imagePath) {
-    _categories.add(CategoryModel(
-      id: DateTime.now().millisecondsSinceEpoch.toString(),
+    _categories.add(
+      CategoryModel(
+        id: DateTime.now().microsecondsSinceEpoch.toString(),
+        name: name,
+        imagePath: imagePath,
+      ),
+    );
+    notifyListeners();
+  }
+
+  void updateCategory({
+    required String id,
+    required String name,
+    String? imagePath,
+  }) {
+    final index = _categories.indexWhere((c) => c.id == id);
+
+    if (index == -1) return;
+
+    final oldCategory = _categories[index];
+
+    _categories[index] = CategoryModel(
+      id: oldCategory.id,
       name: name,
-      imagePath: imagePath,
-    ));
+      imagePath: imagePath ?? oldCategory.imagePath,
+    );
+
     notifyListeners();
   }
 
