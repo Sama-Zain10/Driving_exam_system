@@ -155,31 +155,45 @@ class CategoriesScreen extends StatelessWidget {
                 ),
                 SliverPadding(
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 100),
-                  sliver: SliverGrid(
-                    gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-                      maxCrossAxisExtent: isWide ? 280 : 240,
-                      crossAxisSpacing: 14,
-                      mainAxisSpacing: 14,
-                      childAspectRatio: 0.95,
-                    ),
-                    delegate: SliverChildBuilderDelegate(
-                      (context, index) {
-                        final category = categories[index];
-
-                        return _CategoryCard(
-                          name: category.name,
-                          imagePath: category.imagePath,
-                          onTap: () => _openExams(context, category),
-                          onEdit: () => _openEditCategory(context, category),
-                          onDelete: () => _confirmDelete(
-                            context,
-                            category.id,
-                            category.name,
-                          ),
+                  sliver: SliverLayoutBuilder(
+                    builder: (context, constraints) {
+                      // Avoid laying out the grid while the viewport
+                      // temporarily has no available width.
+                      if (constraints.crossAxisExtent <= 0) {
+                        return const SliverToBoxAdapter(
+                          child: SizedBox.shrink(),
                         );
-                      },
-                      childCount: categories.length,
-                    ),
+                      }
+
+                      return SliverGrid(
+                        gridDelegate:
+                            SliverGridDelegateWithMaxCrossAxisExtent(
+                          maxCrossAxisExtent: isWide ? 280 : 240,
+                          crossAxisSpacing: 14,
+                          mainAxisSpacing: 14,
+                          childAspectRatio: 0.95,
+                        ),
+                        delegate: SliverChildBuilderDelegate(
+                          (context, index) {
+                            final category = categories[index];
+
+                            return _CategoryCard(
+                              name: category.name,
+                              imagePath: category.imagePath,
+                              onTap: () => _openExams(context, category),
+                              onEdit: () =>
+                                  _openEditCategory(context, category),
+                              onDelete: () => _confirmDelete(
+                                context,
+                                category.id,
+                                category.name,
+                              ),
+                            );
+                          },
+                          childCount: categories.length,
+                        ),
+                      );
+                    },
                   ),
                 ),
               ],
@@ -227,8 +241,6 @@ class _CategoryCard extends StatelessWidget {
                   ),
                 ),
               ),
-
-            // Bottom gradient and category name.
             Positioned(
               left: 0,
               right: 0,
@@ -281,8 +293,6 @@ class _CategoryCard extends StatelessWidget {
                 ),
               ),
             ),
-
-            // Edit and delete actions.
             Positioned(
               top: 10,
               right: 10,
