@@ -4,9 +4,9 @@ import 'package:provider/provider.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../categories/models/category_model.dart';
+import '../../exam_session/screens/exam_session_screen.dart';
 import '../models/exam_model.dart';
 import '../providers/exams_provider.dart';
-import '../../exam_session/screens/exam_session_screen.dart';
 
 class ExamsScreen extends StatefulWidget {
   const ExamsScreen({super.key, required this.category});
@@ -149,10 +149,14 @@ class _ExamsScreenState extends State<ExamsScreen> {
       );
     }
 
-    return ListView.separated(
-      itemCount: exams.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 12),
-      itemBuilder: (context, index) => _ExamCard(exam: exams[index]),
+    return RefreshIndicator(
+      onRefresh: () => provider.refreshExams(widget.category.id),
+      child: ListView.separated(
+        physics: const AlwaysScrollableScrollPhysics(),
+        itemCount: exams.length,
+        separatorBuilder: (_, _) => const SizedBox(height: 12),
+        itemBuilder: (context, index) => _ExamCard(exam: exams[index]),
+      ),
     );
   }
 }

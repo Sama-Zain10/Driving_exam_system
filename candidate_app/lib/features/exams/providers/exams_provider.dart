@@ -63,4 +63,14 @@ class ExamsProvider extends ChangeNotifier {
         .toList();
     notifyListeners();
   }
+
+    Future<void> refreshExams(String categoryId) async {
+    try {
+      _exams = await _repository.getExamsByCategory(categoryId);
+      _error = null;
+    } catch (e) {
+      if (_exams.isEmpty) _error = e.toString();
+    }
+    notifyListeners();
+  }
 }
