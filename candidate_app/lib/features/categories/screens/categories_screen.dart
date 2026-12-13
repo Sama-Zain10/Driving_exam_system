@@ -5,6 +5,8 @@ import '../../../core/theme/app_colors.dart';
 import '../../exams/screens/exams_screen.dart';
 import '../models/category_model.dart';
 import '../providers/categories_provider.dart';
+import '../../auth/auth_gate.dart';
+import '../../auth/auth_provider.dart';
 
 class CategoriesScreen extends StatefulWidget {
   const CategoriesScreen({super.key});
@@ -22,12 +24,32 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
     });
   }
 
+  Future<void> _logout() async {
+    await context.read<AuthProvider>().logout();
+    if (!mounted) return;
+
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(builder: (_) => const AuthGate()),
+      (route) => false,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<CategoriesProvider>();
 
     return Scaffold(
-      appBar: AppBar(title: const Text('License Categories')),
+      appBar: AppBar(
+        title: const Text('License Categories'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.logout),
+            tooltip: 'Logout',
+            onPressed: _logout,
+          ),
+        ],
+      ),
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(20),
@@ -146,9 +168,7 @@ class _CategoryCard extends StatelessWidget {
         onTap: () {
           Navigator.push(
             context,
-            MaterialPageRoute(
-              builder: (_) => ExamsScreen(category: category),
-            ),
+            MaterialPageRoute(builder: (_) => ExamsScreen(category: category)),
           );
         },
         child: Padding(
