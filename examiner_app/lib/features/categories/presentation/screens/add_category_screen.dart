@@ -121,7 +121,7 @@ class _AddCategoryScreenState extends State<AddCategoryScreen> {
     );
   }
 
-  void _save() {
+  Future<void> _save() async {
     if (_isSaving) return;
 
     if (!_formKey.currentState!.validate()) return;
@@ -129,10 +129,12 @@ class _AddCategoryScreenState extends State<AddCategoryScreen> {
     setState(() => _isSaving = true);
 
     try {
-      context.read<CategoriesProvider>().addCategory(
+      await context.read<CategoriesProvider>().addCategory(
             _nameController.text.trim(),
             _imagePath,
           );
+
+      if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -142,13 +144,17 @@ class _AddCategoryScreenState extends State<AddCategoryScreen> {
 
       Navigator.pop(context);
     } catch (e) {
-      setState(() => _isSaving = false);
+      if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Could not add category. Please try again.'),
+        SnackBar(
+          content: Text('Could not add category: $e'),
         ),
       );
+    } finally {
+      if (mounted) {
+        setState(() => _isSaving = false);
+      }
     }
   }
 
@@ -184,7 +190,6 @@ class _AddCategoryScreenState extends State<AddCategoryScreen> {
               ),
               const SizedBox(height: 26),
 
-              // Image section
               const _FieldLabel(
                 title: 'Category Image',
                 subtitle: 'Add a representative image (optional)',
@@ -282,7 +287,6 @@ class _AddCategoryScreenState extends State<AddCategoryScreen> {
 
               const SizedBox(height: 28),
 
-              // Category name
               const _FieldLabel(
                 title: 'Category Name',
                 subtitle: 'Enter a clear name for this license category',
@@ -312,7 +316,6 @@ class _AddCategoryScreenState extends State<AddCategoryScreen> {
 
               const SizedBox(height: 32),
 
-              // Save button
               SizedBox(
                 height: 54,
                 child: FilledButton.icon(

@@ -8,8 +8,23 @@ import '../providers/categories_provider.dart';
 import 'add_category_screen.dart';
 import 'edit_category_screen.dart';
 
-class CategoriesScreen extends StatelessWidget {
+class CategoriesScreen extends StatefulWidget {
   const CategoriesScreen({super.key});
+
+  @override
+  State<CategoriesScreen> createState() => _CategoriesScreenState();
+}
+
+class _CategoriesScreenState extends State<CategoriesScreen> {
+  @override
+  void initState() {
+    super.initState();
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      context.read<CategoriesProvider>().fetchCategories();
+    });
+  }
 
   Future<void> _confirmDelete(
     BuildContext context,
@@ -45,12 +60,24 @@ class CategoriesScreen extends StatelessWidget {
       ),
     );
 
-    if (confirmed == true && context.mounted) {
-      context.read<CategoriesProvider>().removeCategory(categoryId);
+    if (confirmed != true || !context.mounted) return;
+
+    try {
+      await context.read<CategoriesProvider>().removeCategory(categoryId);
+
+      if (!context.mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Category deleted successfully'),
+        ),
+      );
+    } catch (e) {
+      if (!context.mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Could not delete category: $e'),
         ),
       );
     }
@@ -91,7 +118,8 @@ class CategoriesScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final categories = context.watch<CategoriesProvider>().categories;
+    final provider = context.watch<CategoriesProvider>();
+    final categories = provider.categories;
     final theme = Theme.of(context);
     final isWide = MediaQuery.sizeOf(context).width >= 700;
 
@@ -104,100 +132,158 @@ class CategoriesScreen extends StatelessWidget {
         icon: const Icon(Icons.add_rounded),
         label: const Text('Add Category'),
       ),
-      body: categories.isEmpty
-          ? _EmptyCategories(
-              onAdd: () => _openAddCategory(context),
+      body: provider.isLoading
+          ? const Center(
+              child: CircularProgressIndicator(),
             )
-          : CustomScrollView(
-              slivers: [
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
-                  sliver: SliverToBoxAdapter(
+          : provider.errorMessage != null
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(
-                          'Manage Categories',
-                          style: theme.textTheme.headlineSmall?.copyWith(
+                        const Icon(
+                          Icons.error_outline_rounded,
+                          color: Color(0xFFD94B4B),
+                          size: 48,
+                        ),
+                        const SizedBox(height: 12),
+                        const Text(
+                          'Failed to load categories',
+                          style: TextStyle(
+                            fontSize: 18,
                             fontWeight: FontWeight.bold,
-                            color: const Color(0xFF173B67),
                           ),
                         ),
-                        const SizedBox(height: 6),
+                        const SizedBox(height: 8),
                         Text(
-                          'Choose a license category to view and manage its exams.',
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: const Color(0xFF718096),
-                            height: 1.5,
-                          ),
+                          provider.errorMessage!,
+                          textAlign: TextAlign.center,
                         ),
-                        const SizedBox(height: 18),
-                        Row(
-                          children: [
-                            const Icon(
-                              Icons.category_outlined,
-                              color: Color(0xFF18A999),
-                              size: 20,
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              '${categories.length} ${categories.length == 1 ? 'Category' : 'Categories'}',
-                              style: theme.textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.w700,
-                                color: const Color(0xFF173B67),
-                              ),
-                            ),
-                          ],
+                        const SizedBox(height: 16),
+                        FilledButton.icon(
+                          onPressed: provider.fetchCategories,
+                          icon: const Icon(Icons.refresh),
+                          label: const Text('Retry'),
                         ),
                       ],
                     ),
                   ),
-                ),
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 100),
-                  sliver: SliverLayoutBuilder(
-                    builder: (context, constraints) {
-                      // Avoid laying out the grid while the viewport
-                      // temporarily has no available width.
-                      if (constraints.crossAxisExtent <= 0) {
-                        return const SliverToBoxAdapter(
-                          child: SizedBox.shrink(),
-                        );
-                      }
-
-                      return SliverGrid(
-                        gridDelegate:
-                            SliverGridDelegateWithMaxCrossAxisExtent(
-                          maxCrossAxisExtent: isWide ? 280 : 240,
-                          crossAxisSpacing: 14,
-                          mainAxisSpacing: 14,
-                          childAspectRatio: 0.95,
+                )
+              : categories.isEmpty
+                  ? _EmptyCategories(
+                      onAdd: () => _openAddCategory(context),
+                    )
+                  : CustomScrollView(
+                      slivers: [
+                        SliverPadding(
+                          padding: const EdgeInsets.fromLTRB(
+                            16,
+                            20,
+                            16,
+                            12,
+                          ),
+                          sliver: SliverToBoxAdapter(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Manage Categories',
+                                  style: theme.textTheme.headlineSmall
+                                      ?.copyWith(
+                                    fontWeight: FontWeight.bold,
+                                    color: const Color(0xFF173B67),
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  'Choose a license category to view and manage its exams.',
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    color: const Color(0xFF718096),
+                                    height: 1.5,
+                                  ),
+                                ),
+                                const SizedBox(height: 18),
+                                Row(
+                                  children: [
+                                    const Icon(
+                                      Icons.category_outlined,
+                                      color: Color(0xFF18A999),
+                                      size: 20,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      '${categories.length} ${categories.length == 1 ? 'Category' : 'Categories'}',
+                                      style: theme.textTheme.titleMedium
+                                          ?.copyWith(
+                                        fontWeight: FontWeight.w700,
+                                        color: const Color(0xFF173B67),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
-                        delegate: SliverChildBuilderDelegate(
-                          (context, index) {
-                            final category = categories[index];
+                        SliverPadding(
+                          padding: const EdgeInsets.fromLTRB(
+                            16,
+                            4,
+                            16,
+                            100,
+                          ),
+                          sliver: SliverLayoutBuilder(
+                            builder: (context, constraints) {
+                              if (constraints.crossAxisExtent <= 0) {
+                                return const SliverToBoxAdapter(
+                                  child: SizedBox.shrink(),
+                                );
+                              }
 
-                            return _CategoryCard(
-                              name: category.name,
-                              imagePath: category.imagePath,
-                              onTap: () => _openExams(context, category),
-                              onEdit: () =>
-                                  _openEditCategory(context, category),
-                              onDelete: () => _confirmDelete(
-                                context,
-                                category.id,
-                                category.name,
-                              ),
-                            );
-                          },
-                          childCount: categories.length,
+                              return SliverGrid(
+                                gridDelegate:
+                                    SliverGridDelegateWithMaxCrossAxisExtent(
+                                  maxCrossAxisExtent: isWide ? 280 : 240,
+                                  crossAxisSpacing: 14,
+                                  mainAxisSpacing: 14,
+                                  childAspectRatio: 0.95,
+                                ),
+                                delegate: SliverChildBuilderDelegate(
+                                  (context, index) {
+                                    final category = categories[index];
+
+                                    return _CategoryCard(
+                                      name: category.name,
+                                      imagePath: category.imagePath,
+                                      imageUrl: category.imageUrl,
+                                      onTap: () {
+                                        _openExams(context, category);
+                                      },
+                                      onEdit: () {
+                                        _openEditCategory(
+                                          context,
+                                          category,
+                                        );
+                                      },
+                                      onDelete: () {
+                                        _confirmDelete(
+                                          context,
+                                          category.id,
+                                          category.name,
+                                        );
+                                      },
+                                    );
+                                  },
+                                  childCount: categories.length,
+                                ),
+                              );
+                            },
+                          ),
                         ),
-                      );
-                    },
-                  ),
-                ),
-              ],
-            ),
+                      ],
+                    ),
     );
   }
 }
@@ -205,6 +291,7 @@ class CategoriesScreen extends StatelessWidget {
 class _CategoryCard extends StatelessWidget {
   final String name;
   final String? imagePath;
+  final String? imageUrl;
   final VoidCallback onTap;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
@@ -212,10 +299,24 @@ class _CategoryCard extends StatelessWidget {
   const _CategoryCard({
     required this.name,
     required this.imagePath,
+    required this.imageUrl,
     required this.onTap,
     required this.onEdit,
     required this.onDelete,
   });
+
+  Widget _imagePlaceholder() {
+    return Container(
+      color: const Color(0xFFEAF0F8),
+      child: const Center(
+        child: Icon(
+          Icons.directions_car_rounded,
+          size: 64,
+          color: Color(0xFF173B67),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -230,17 +331,16 @@ class _CategoryCard extends StatelessWidget {
           children: [
             if (imagePath != null)
               PickedImage(path: imagePath!)
+            else if (imageUrl != null && imageUrl!.isNotEmpty)
+              Image.network(
+                imageUrl!,
+                fit: BoxFit.cover,
+                errorBuilder: (context, error, stackTrace) {
+                  return _imagePlaceholder();
+                },
+              )
             else
-              Container(
-                color: const Color(0xFFEAF0F8),
-                child: const Center(
-                  child: Icon(
-                    Icons.directions_car_rounded,
-                    size: 64,
-                    color: Color(0xFF173B67),
-                  ),
-                ),
-              ),
+              _imagePlaceholder(),
             Positioned(
               left: 0,
               right: 0,

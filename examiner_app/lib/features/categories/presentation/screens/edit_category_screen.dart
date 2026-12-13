@@ -142,7 +142,7 @@ class _EditCategoryScreenState extends State<EditCategoryScreen> {
     });
   }
 
-  void _save() {
+  Future<void> _save() async {
     if (_isSaving) return;
 
     if (!_formKey.currentState!.validate()) return;
@@ -153,31 +153,95 @@ class _EditCategoryScreenState extends State<EditCategoryScreen> {
       context.read<CategoriesProvider>().updateCategory(
             id: widget.category.id,
             name: _nameController.text.trim(),
-            imagePath: _removeImage ? null : _newImagePath,
+            imagePath: _newImagePath,
+            removeImage: _removeImage,
           );
+
+      if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Category updated successfully'),
+          content: Text('Category updated locally'),
         ),
       );
 
       Navigator.pop(context);
     } catch (e) {
-      setState(() => _isSaving = false);
+      if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Could not update category. Please try again.'),
+        SnackBar(
+          content: Text('Could not update category: $e'),
         ),
       );
+    } finally {
+      if (mounted) {
+        setState(() => _isSaving = false);
+      }
     }
+  }
+
+  Widget _buildCurrentImage() {
+    if (_newImagePath != null) {
+      return PickedImage(path: _newImagePath!);
+    }
+
+    if (!_removeImage &&
+        widget.category.imagePath != null) {
+      return PickedImage(path: widget.category.imagePath!);
+    }
+
+    if (!_removeImage &&
+        widget.category.imageUrl != null &&
+        widget.category.imageUrl!.isNotEmpty) {
+      return Image.network(
+        widget.category.imageUrl!,
+        fit: BoxFit.cover,
+        errorBuilder: (context, error, stackTrace) {
+          return _imagePlaceholder();
+        },
+      );
+    }
+
+    return _imagePlaceholder();
+  }
+
+  Widget _imagePlaceholder() {
+    return const Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Icon(
+          Icons.add_photo_alternate_outlined,
+          size: 54,
+          color: Color(0xFF173B67),
+        ),
+        SizedBox(height: 12),
+        Text(
+          'Tap to add an image',
+          style: TextStyle(
+            color: Color(0xFF173B67),
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        SizedBox(height: 5),
+        Text(
+          'Gallery or Camera',
+          style: TextStyle(
+            color: Color(0xFF718096),
+            fontSize: 12,
+          ),
+        ),
+      ],
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final currentImage = _newImagePath ??
-        (!_removeImage ? widget.category.imagePath : null);
+    final hasImage = _newImagePath != null ||
+        (!_removeImage &&
+            (widget.category.imagePath != null ||
+                (widget.category.imageUrl != null &&
+                    widget.category.imageUrl!.isNotEmpty)));
 
     return Scaffold(
       appBar: AppBar(
@@ -209,7 +273,8 @@ class _EditCategoryScreenState extends State<EditCategoryScreen> {
 
               const _FieldLabel(
                 title: 'Category Image',
-                subtitle: 'You can keep, replace, or remove the current image.',
+                subtitle:
+                    'You can keep, replace, or remove the current image.',
               ),
               const SizedBox(height: 12),
 
@@ -233,76 +298,50 @@ class _EditCategoryScreenState extends State<EditCategoryScreen> {
                             color: Color(0xFF18A999),
                           ),
                         )
-                      : currentImage == null
-                          ? const Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(
-                                  Icons.add_photo_alternate_outlined,
-                                  size: 54,
-                                  color: Color(0xFF173B67),
-                                ),
-                                SizedBox(height: 12),
-                                Text(
-                                  'Tap to add an image',
-                                  style: TextStyle(
-                                    color: Color(0xFF173B67),
-                                    fontWeight: FontWeight.w600,
+                      : Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            _buildCurrentImage(),
+                            if (hasImage)
+                              Positioned(
+                                bottom: 12,
+                                right: 12,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 9,
                                   ),
-                                ),
-                                SizedBox(height: 5),
-                                Text(
-                                  'Gallery or Camera',
-                                  style: TextStyle(
-                                    color: Color(0xFF718096),
-                                    fontSize: 12,
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    borderRadius: BorderRadius.circular(12),
                                   ),
-                                ),
-                              ],
-                            )
-                          : Stack(
-                              fit: StackFit.expand,
-                              children: [
-                                PickedImage(path: currentImage),
-                                Positioned(
-                                  bottom: 12,
-                                  right: 12,
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                      vertical: 9,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: Colors.white,
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                    child: const Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(
-                                          Icons.edit_outlined,
-                                          size: 16,
+                                  child: const Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.edit_outlined,
+                                        size: 16,
+                                        color: Color(0xFF173B67),
+                                      ),
+                                      SizedBox(width: 6),
+                                      Text(
+                                        'Change image',
+                                        style: TextStyle(
                                           color: Color(0xFF173B67),
+                                          fontWeight: FontWeight.w600,
+                                          fontSize: 12,
                                         ),
-                                        SizedBox(width: 6),
-                                        Text(
-                                          'Change image',
-                                          style: TextStyle(
-                                            color: Color(0xFF173B67),
-                                            fontWeight: FontWeight.w600,
-                                            fontSize: 12,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
+                                      ),
+                                    ],
                                   ),
                                 ),
-                              ],
-                            ),
+                              ),
+                          ],
+                        ),
                 ),
               ),
 
-              if (currentImage != null) ...[
+              if (hasImage) ...[
                 const SizedBox(height: 8),
                 Align(
                   alignment: Alignment.centerRight,
