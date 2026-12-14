@@ -1,5 +1,7 @@
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 
 import '../../data/models/category_model.dart';
 import '../../../../core/network/api_service.dart';
@@ -41,6 +43,39 @@ class CategoriesProvider extends ChangeNotifier {
     }
   }
 
+  Future<String> _uploadCategoryImage(String imagePath) async {
+    final uri = Uri.parse(
+      'https://api.cloudinary.com/v1_1/qwlngajc/image/upload',
+    );
+
+    final request = http.MultipartRequest('POST', uri);
+
+    request.fields['upload_preset'] = 'driving_categories';
+
+    request.files.add(
+      await http.MultipartFile.fromPath('file', imagePath),
+    );
+
+    final streamedResponse = await request.send();
+    final response = await http.Response.fromStream(streamedResponse);
+
+    if (response.statusCode != 200) {
+      throw Exception(
+        'Cloudinary upload failed: ${response.body}',
+      );
+    }
+
+    final responseData = jsonDecode(response.body);
+
+    final imageUrl = responseData['secure_url'];
+
+    if (imageUrl == null || imageUrl.toString().isEmpty) {
+      throw Exception('Cloudinary did not return an image URL');
+    }
+
+    return imageUrl.toString();
+  }
+
   Future<void> addCategory(
     String name,
     String? imagePath,
@@ -53,8 +88,16 @@ class CategoriesProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      // imagePath is local only; it is not uploaded to Firebase.
-      await _apiService.createCategory(name: name);
+      String? imageUrl;
+
+      if (imagePath != null && imagePath.isNotEmpty) {
+        imageUrl = await _uploadCategoryImage(imagePath);
+      }
+
+      await _apiService.createCategory(
+        name: name,
+        imageUrl: imageUrl,
+      );
 
       await fetchCategories();
 
