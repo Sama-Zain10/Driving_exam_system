@@ -67,7 +67,35 @@ static const Duration _timeout = Duration(seconds: 45);
       throw Exception('Invalid response received from the server');
     }
   }
+  Future<void> updateCategory({
+    required String categoryId,
+    required String name,
+    String? imageUrl,
+  }) async {
+    final uri = Uri.parse('$_baseUrl/updateCategory').replace(
+      queryParameters: {'categoryId': categoryId},
+    );
 
+    try {
+      final response = await http
+          .put(
+            uri,
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'name': name,
+              if (imageUrl != null) 'imageUrl': imageUrl,
+            }),
+          )
+          .timeout(_timeout);
+
+      final data = _decodeResponse(response);
+      _checkResponse(response, data, 'Failed to update category');
+    } on http.ClientException {
+      throw Exception('Could not connect to the server');
+    } on FormatException {
+      throw Exception('Invalid response received from the server');
+    }
+  }
   Future<void> deleteCategory(String categoryId) async {
     final uri = Uri.parse('$_baseUrl/deleteCategory').replace(
       queryParameters: {'categoryId': categoryId},

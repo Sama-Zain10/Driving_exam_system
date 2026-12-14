@@ -110,31 +110,39 @@ class CategoriesProvider extends ChangeNotifier {
     }
   }
 
-  // Local update only. Backend update endpoint is not available yet.
-  void updateCategory({
+   Future<void> updateCategory({
     required String id,
     required String name,
     String? imagePath,
     bool removeImage = false,
-  }) {
-    final index = _categories.indexWhere((c) => c.id == id);
+  }) async {
+    if (_isSaving) {
+      throw Exception('Another category operation is in progress');
+    }
 
-    if (index == -1) return;
-
-    final oldCategory = _categories[index];
-
-    _categories[index] = CategoryModel(
-      id: oldCategory.id,
-      name: name,
-      imagePath: removeImage ? null : (imagePath ?? oldCategory.imagePath),
-      imageUrl: (removeImage || imagePath != null)
-          ? null
-          : oldCategory.imageUrl,
-    );
-
+    _isSaving = true;
     notifyListeners();
-  }
 
+    try {
+      // null = keep the old image, '' = remove it
+      String? imageUrl = removeImage ? '' : null;
+
+      if (imagePath != null && imagePath.isNotEmpty) {
+        imageUrl = await _uploadCategoryImage(imagePath);
+      }
+
+      await _apiService.updateCategory(
+        categoryId: id,
+        name: name,
+        imageUrl: imageUrl,
+      );
+
+      await fetchCategories();
+    } finally {
+      _isSaving = false;
+      notifyListeners();
+    }
+  }
   Future<void> removeCategory(String id) async {
     if (_isSaving) {
       throw Exception('Another category operation is in progress');

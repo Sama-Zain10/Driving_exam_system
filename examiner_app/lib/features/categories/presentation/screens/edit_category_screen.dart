@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
@@ -150,7 +149,7 @@ class _EditCategoryScreenState extends State<EditCategoryScreen> {
     setState(() => _isSaving = true);
 
     try {
-      context.read<CategoriesProvider>().updateCategory(
+      await context.read<CategoriesProvider>().updateCategory(
             id: widget.category.id,
             name: _nameController.text.trim(),
             imagePath: _newImagePath,
@@ -161,7 +160,7 @@ class _EditCategoryScreenState extends State<EditCategoryScreen> {
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Category updated locally'),
+          content: Text('Category updated successfully'),
         ),
       );
 
