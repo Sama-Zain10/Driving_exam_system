@@ -1,4 +1,3 @@
-
 import 'package:flutter/foundation.dart';
 
 import '../../../../core/network/api_service.dart';
@@ -13,6 +12,7 @@ class MonitoringProvider extends ChangeNotifier {
   final List<CandidateSession> _sessions = [];
 
   bool isLoading = false;
+  bool _disposed = false;
   String? errorMessage;
   String? nextCursor;
 
@@ -39,6 +39,18 @@ class MonitoringProvider extends ChangeNotifier {
   bool get hasSessions => _sessions.isNotEmpty;
 
   bool get hasMore => nextCursor != null && nextCursor!.isNotEmpty;
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+
+  // Don't notify after the screen is closed.
+  @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
+  }
 
   // Load monitoring sessions from the backend.
   Future<void> loadSessions(
@@ -90,7 +102,7 @@ class MonitoringProvider extends ChangeNotifier {
       }
 
       nextCursor = response['nextCursor']?.toString();
-      if (nextCursor == 'null' || nextCursor!.isEmpty) {
+      if (nextCursor == 'null' || nextCursor?.isEmpty == true) {
         nextCursor = null;
       }
     } catch (e) {

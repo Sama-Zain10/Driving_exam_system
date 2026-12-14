@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -23,7 +22,7 @@ class MonitoringScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return ChangeNotifierProvider(
       create: (_) => MonitoringProvider(
-        totalQuestions: exam.questions.length,
+        totalQuestions: exam.questionCount,
         durationMinutes: exam.durationMinutes,
       )..loadSessions(exam.id),
       child: _MonitoringView(exam: exam),
@@ -169,7 +168,7 @@ class _MonitoringView extends StatelessWidget {
               Expanded(
                 child: _buildOverviewItem(
                   Icons.quiz_outlined,
-                  '${exam.questions.length}',
+                  '${exam.questionCount}',
                   'Questions',
                 ),
               ),

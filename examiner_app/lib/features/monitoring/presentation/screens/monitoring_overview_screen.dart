@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -29,8 +28,15 @@ class _MonitoringOverviewScreenState
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
 
-      context.read<ExamsProvider>().loadExams();
+      _reload(context.read<ExamsProvider>());
     });
+  }
+
+  // loadExams rethrows; the error is already shown from errorMessage.
+  Future<void> _reload(ExamsProvider provider) async {
+    try {
+      await provider.loadExams();
+    } catch (_) {}
   }
 
   @override
@@ -66,7 +72,7 @@ class _MonitoringOverviewScreenState
 
           return RefreshIndicator(
             color: secondary,
-            onRefresh: provider.loadExams,
+            onRefresh: () => _reload(provider),
             child: _buildExamsList(context, exams, provider),
           );
         },
@@ -267,7 +273,7 @@ class _MonitoringOverviewScreenState
                         children: [
                           _buildInfo(
                             Icons.quiz_outlined,
-                            '${exam.questions.length} questions',
+                            '${exam.questionCount} questions',
                           ),
                           _buildInfo(
                             Icons.schedule,
@@ -399,7 +405,7 @@ class _MonitoringOverviewScreenState
             const SizedBox(height: 16),
             ElevatedButton.icon(
               onPressed: () {
-                context.read<ExamsProvider>().loadExams();
+                _reload(context.read<ExamsProvider>());
               },
               icon: const Icon(Icons.refresh),
               label: const Text('Try Again'),
