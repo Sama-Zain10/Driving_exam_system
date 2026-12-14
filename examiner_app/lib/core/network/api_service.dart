@@ -8,8 +8,7 @@ class ApiService {
   static const String _baseUrl =
       'http://10.0.2.2:5001/drivingtheoryapp-7f14d/us-central1';
 
-  static const Duration _timeout = Duration(seconds: 20);
-
+static const Duration _timeout = Duration(seconds: 45);
   // ==================== CATEGORIES ====================
 
   Future<List<Map<String, dynamic>>> getCategories() async {
