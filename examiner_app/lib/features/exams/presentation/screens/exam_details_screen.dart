@@ -65,6 +65,7 @@ class _ExamDetailsScreenState extends State<ExamDetailsScreen> {
     }
   }
 
+  // Add Question
   Future<void> _showQuestionDialog(BuildContext context) async {
     if (_isSavingQuestion) return;
 
@@ -113,6 +114,75 @@ class _ExamDetailsScreenState extends State<ExamDetailsScreen> {
     }
   }
 
+  // Edit Question
+  Future<void> _editQuestion(
+    BuildContext context,
+    dynamic question,
+  ) async {
+    if (_isSavingQuestion) return;
+
+    // We need the existing answer to avoid accidentally changing it.
+    if (question.correctAnswer is! bool) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Cannot edit this question because its correct answer is unavailable. Refresh the questions and try again.',
+          ),
+          backgroundColor: Color(0xFFD94B4B),
+        ),
+      );
+      return;
+    }
+
+    final result = await showDialog<_QuestionResult>(
+      context: context,
+      builder: (_) => _QuestionDialog(
+        initialText: question.text,
+        initialAnswer: question.correctAnswer as bool,
+        isEditing: true,
+      ),
+    );
+
+    if (result == null || !mounted) return;
+
+    setState(() {
+      _isSavingQuestion = true;
+    });
+
+    try {
+      await context.read<ExamsProvider>().updateQuestion(
+            examId: widget.examId,
+            questionId: question.id,
+            text: result.text,
+            correctAnswer: result.answer,
+          );
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Question updated successfully'),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Could not update question: $e'),
+          backgroundColor: const Color(0xFFD94B4B),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSavingQuestion = false;
+        });
+      }
+    }
+  }
+
+  // Delete Question
   Future<void> _confirmDelete(
     BuildContext context,
     String questionId,
@@ -256,7 +326,6 @@ class _ExamDetailsScreenState extends State<ExamDetailsScreen> {
     dynamic question,
     int index,
   ) {
-    // The current getQuestions endpoint does not return correctAnswer.
     final dynamic answerValue = question.correctAnswer;
     final bool? isTrue = answerValue is bool ? answerValue : null;
 
@@ -321,11 +390,27 @@ class _ExamDetailsScreenState extends State<ExamDetailsScreen> {
                     borderRadius: BorderRadius.circular(12),
                   ),
                   onSelected: (value) {
-                    if (value == 'delete') {
+                    if (value == 'edit') {
+                      _editQuestion(context, question);
+                    } else if (value == 'delete') {
                       _confirmDelete(context, question.id);
                     }
                   },
                   itemBuilder: (_) => const [
+                    PopupMenuItem(
+                      value: 'edit',
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.edit_outlined,
+                            size: 19,
+                            color: Color(0xFF173B67),
+                          ),
+                          SizedBox(width: 10),
+                          Text('Edit Question'),
+                        ],
+                      ),
+                    ),
                     PopupMenuItem(
                       value: 'delete',
                       child: Row(
@@ -778,9 +863,17 @@ class _QuestionResult {
   });
 }
 
-// Add Question Dialog
+// Add / Edit Question Dialog
 class _QuestionDialog extends StatefulWidget {
-  const _QuestionDialog();
+  final String initialText;
+  final bool initialAnswer;
+  final bool isEditing;
+
+  const _QuestionDialog({
+    this.initialText = '',
+    this.initialAnswer = true,
+    this.isEditing = false,
+  });
 
   @override
   State<_QuestionDialog> createState() => _QuestionDialogState();
@@ -798,7 +891,12 @@ class _QuestionDialogState extends State<_QuestionDialog> {
   @override
   void initState() {
     super.initState();
-    _controller = TextEditingController();
+
+    _controller = TextEditingController(
+      text: widget.initialText,
+    );
+
+    _answer = widget.initialAnswer;
   }
 
   @override
@@ -826,6 +924,8 @@ class _QuestionDialogState extends State<_QuestionDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final isEditing = widget.isEditing;
+
     return AlertDialog(
       scrollable: true,
       shape: RoundedRectangleBorder(
@@ -842,17 +942,17 @@ class _QuestionDialogState extends State<_QuestionDialog> {
               color: teal.withValues(alpha: 0.10),
               borderRadius: BorderRadius.circular(11),
             ),
-            child: const Icon(
-              Icons.add_circle_outline,
+            child: Icon(
+              isEditing ? Icons.edit_outlined : Icons.add_circle_outline,
               color: teal,
               size: 23,
             ),
           ),
           const SizedBox(width: 11),
-          const Expanded(
+          Expanded(
             child: Text(
-              'Add Question',
-              style: TextStyle(
+              isEditing ? 'Edit Question' : 'Add Question',
+              style: const TextStyle(
                 color: navy,
                 fontSize: 18,
                 fontWeight: FontWeight.bold,
@@ -951,7 +1051,9 @@ class _QuestionDialogState extends State<_QuestionDialog> {
         FilledButton.icon(
           onPressed: _save,
           icon: const Icon(Icons.save_rounded, size: 18),
-          label: const Text('Save Question'),
+          label: Text(
+            isEditing ? 'Save Changes' : 'Save Question',
+          ),
           style: FilledButton.styleFrom(
             backgroundColor: navy,
             foregroundColor: Colors.white,

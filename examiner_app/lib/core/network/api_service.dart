@@ -300,6 +300,39 @@ class ApiService {
     }
   }
 
+  Future<void> updateQuestion({
+    required String examId,
+    required String questionId,
+    required String questionText,
+    required bool correctAnswer,
+    required int order,
+  }) async {
+    final uri = Uri.parse('$_baseUrl/updateQuestion');
+
+    try {
+      final response = await http
+          .patch(
+            uri,
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'examId': examId,
+              'questionId': questionId,
+              'questionText': questionText,
+              'correctAnswer': correctAnswer,
+              'order': order,
+            }),
+          )
+          .timeout(_timeout);
+
+      final data = _decodeResponse(response);
+      _checkResponse(response, data, 'Failed to update question');
+    } on http.ClientException {
+      throw Exception('Could not connect to the server');
+    } on FormatException {
+      throw Exception('Invalid response received from the server');
+    }
+  }
+
   Future<void> deleteQuestion({
     required String examId,
     required String questionId,

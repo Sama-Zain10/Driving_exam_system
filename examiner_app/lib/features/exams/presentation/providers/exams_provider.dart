@@ -1,3 +1,4 @@
+
 import 'package:flutter/foundation.dart';
 
 import '../../../../core/network/api_service.dart';
@@ -26,25 +27,27 @@ class ExamsProvider extends ChangeNotifier {
   }
 
   // ==================== LOAD EXAMS ====================
-Future<void> loadExams({String? categoryId}) async {
-  isLoading = true;
-  errorMessage = null;
-  notifyListeners();
 
-  try {
-    final data = await _apiService.getExams(categoryId: categoryId);
-
-    _exams
-      ..clear()
-      ..addAll(data.map((json) => ExamModel.fromJson(json)));
-  } catch (e) {
-    errorMessage = e.toString();
-    rethrow;
-  } finally {
-    isLoading = false;
+  Future<void> loadExams({String? categoryId}) async {
+    isLoading = true;
+    errorMessage = null;
     notifyListeners();
+
+    try {
+      final data = await _apiService.getExams(categoryId: categoryId);
+
+      _exams
+        ..clear()
+        ..addAll(data.map((json) => ExamModel.fromJson(json)));
+    } catch (e) {
+      errorMessage = e.toString();
+      rethrow;
+    } finally {
+      isLoading = false;
+      notifyListeners();
+    }
   }
-}
+
   // ==================== CREATE EXAM ====================
 
   Future<void> addExam({
@@ -173,6 +176,7 @@ Future<void> loadExams({String? categoryId}) async {
       id: questionId,
       text: text,
       correctAnswer: correctAnswer,
+      order: nextOrder,
     );
 
     _exams[examIndex] = exam.copyWith(
@@ -180,6 +184,58 @@ Future<void> loadExams({String? categoryId}) async {
         ...exam.questions,
         question,
       ],
+    );
+
+    notifyListeners();
+  }
+
+  // ==================== UPDATE QUESTION ====================
+
+  Future<void> updateQuestion({
+    required String examId,
+    required String questionId,
+    required String text,
+    required bool correctAnswer,
+  }) async {
+    final examIndex = _exams.indexWhere(
+      (exam) => exam.id == examId,
+    );
+
+    if (examIndex == -1) {
+      throw StateError('Exam not found');
+    }
+
+    final exam = _exams[examIndex];
+
+    final questionIndex = exam.questions.indexWhere(
+      (question) => question.id == questionId,
+    );
+
+    if (questionIndex == -1) {
+      throw StateError('Question not found');
+    }
+
+    final oldQuestion = exam.questions[questionIndex];
+
+    await _apiService.updateQuestion(
+      examId: examId,
+      questionId: questionId,
+      questionText: text,
+      correctAnswer: correctAnswer,
+      order: oldQuestion.order,
+    );
+
+    final updatedQuestions = [...exam.questions];
+
+    updatedQuestions[questionIndex] = QuestionModel(
+      id: questionId,
+      text: text,
+      correctAnswer: correctAnswer,
+      order: oldQuestion.order,
+    );
+
+    _exams[examIndex] = exam.copyWith(
+      questions: updatedQuestions,
     );
 
     notifyListeners();
