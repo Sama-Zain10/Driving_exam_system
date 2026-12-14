@@ -6,7 +6,8 @@ import 'package:http/http.dart' as http;
 class ApiService {
   // Firebase Emulator URL for Android Emulator.
   static const String _baseUrl =
-    'http://10.0.2.2:5001/drivingtheoryapp-7f14d/us-central1';
+      'http://10.0.2.2:5001/drivingtheoryapp-7f14d/us-central1';
+
   static const Duration _timeout = Duration(seconds: 20);
 
   // ==================== CATEGORIES ====================
@@ -418,10 +419,78 @@ class ApiService {
     }
   }
 
+  // ==================== NOTIFICATIONS ====================
+
+  Future<List<Map<String, dynamic>>> getAllNotifications({
+    int limit = 50,
+    bool? isRead,
+  }) async {
+    final queryParameters = <String, String>{
+      'limit': limit.toString(),
+      if (isRead != null) 'isRead': isRead.toString(),
+    };
+
+    final uri = Uri.parse(
+      '$_baseUrl/getAllExaminerNotifications',
+    ).replace(queryParameters: queryParameters);
+
+    try {
+      final response = await http
+          .get(
+            uri,
+            headers: {'Content-Type': 'application/json'},
+          )
+          .timeout(_timeout);
+
+      final data = _decodeResponse(response);
+      _checkResponse(response, data, 'Failed to load notifications');
+
+      final notifications = data['notifications'];
+
+      if (notifications is! List) {
+        throw Exception('Invalid notifications response');
+      }
+
+      return notifications
+          .map((item) => Map<String, dynamic>.from(item as Map))
+          .toList();
+    } on http.ClientException {
+      throw Exception('Could not connect to the server');
+    } on FormatException {
+      throw Exception('Invalid response received from the server');
+    }
+  }
+
+  Future<void> markNotificationAsRead({
+    required String examId,
+    required String notificationId,
+  }) async {
+    final uri = Uri.parse('$_baseUrl/markNotificationAsRead');
+
+    try {
+      final response = await http
+          .patch(
+            uri,
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'examId': examId,
+              'notificationId': notificationId,
+            }),
+          )
+          .timeout(_timeout);
+
+      final data = _decodeResponse(response);
+      _checkResponse(response, data, 'Failed to mark notification as read');
+    } on http.ClientException {
+      throw Exception('Could not connect to the server');
+    } on FormatException {
+      throw Exception('Invalid response received from the server');
+    }
+  }
+
   // ==================== HELPERS ====================
 
   Map<String, dynamic> _decodeResponse(http.Response response) {
-    // Temporary debugging: inspect the exact server response.
     print('========== API DEBUG ==========');
     print('Request URL: ${response.request?.url}');
     print('Status Code: ${response.statusCode}');
