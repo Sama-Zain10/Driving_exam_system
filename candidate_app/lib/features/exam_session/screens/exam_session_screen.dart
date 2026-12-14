@@ -20,6 +20,49 @@ class _ExamSessionScreenState extends State<ExamSessionScreen> {
   bool _started = false;
   bool _openedResult = false;
 
+  bool _handledAlreadyAttempted = false;
+  bool _handledFull = false;
+
+  void _handleExamFull() {
+    if (_handledFull) return;
+    _handledFull = true;
+
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      navigator.pop();
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text(
+            'This exam is full right now. Pull down to refresh and try again.',
+          ),
+          backgroundColor: AppColors.warning,
+        ),
+      );
+    });
+  }
+
+  void _handleAlreadyAttempted() {
+    if (_handledAlreadyAttempted) return;
+    _handledAlreadyAttempted = true;
+
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+    final examsProvider = context.read<ExamsProvider>();
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      examsProvider.markAsTaken(widget.exam.id);
+      navigator.pop();
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('You have already taken this exam.'),
+          backgroundColor: AppColors.warning,
+        ),
+      );
+    });
+  }
+
   @override
   void initState() {
     super.initState();
@@ -142,6 +185,13 @@ class _ExamSessionScreenState extends State<ExamSessionScreen> {
       );
     }
 
+    final error = provider.error?.toLowerCase() ?? '';
+    if (error.contains('already attempted')) {
+      _handleAlreadyAttempted();
+    } else if (error.contains('exam is full')) {
+      _handleExamFull();
+    }
+
     _openResultIfReady(provider);
 
     final question = provider.currentQuestion!;
@@ -182,7 +232,8 @@ class _ExamSessionScreenState extends State<ExamSessionScreen> {
                     ClipRRect(
                       borderRadius: BorderRadius.circular(8),
                       child: LinearProgressIndicator(
-                        value: provider.answeredCount / provider.questions.length,
+                        value:
+                            provider.answeredCount / provider.questions.length,
                         minHeight: 8,
                         backgroundColor: Colors.white,
                         color: AppColors.secondary,
@@ -295,9 +346,7 @@ class _ExamSessionScreenState extends State<ExamSessionScreen> {
           const SizedBox(height: 12),
           ElevatedButton(
             onPressed: provider.isEnding ? null : _confirmFinish,
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.success,
-            ),
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.success),
             child: provider.isEnding
                 ? const SizedBox(
                     height: 22,
@@ -325,7 +374,10 @@ class _TimerChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final minutes = remaining.inMinutes.toString().padLeft(2, '0');
-    final seconds = remaining.inSeconds.remainder(60).toString().padLeft(2, '0');
+    final seconds = remaining.inSeconds
+        .remainder(60)
+        .toString()
+        .padLeft(2, '0');
     final isUrgent = remaining.inSeconds <= 60;
 
     return Container(
