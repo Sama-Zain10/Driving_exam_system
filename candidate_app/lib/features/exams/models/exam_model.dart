@@ -36,7 +36,7 @@ class ExamModel {
       id: json['id'] as String,
       categoryId: json['categoryId'] as String,
       title: json['title'] as String,
-      examDate: DateTime.parse(json['examDate'] as String),
+      examDate: _parseDate(json['examDate']),
       durationMinutes: json['durationMinutes'] as int,
       showFinalScore: json['showFinalScore'] as bool,
       questionCount: json['questionCount'] as int?,
@@ -45,28 +45,44 @@ class ExamModel {
     );
   }
 
-  ExamModel copyWith({
-  String? id,
-  String? categoryId,
-  String? title,
-  DateTime? examDate,
-  int? durationMinutes,
-  bool? showFinalScore,
-  int? questionCount,
-  int? activeCandidates,
-  bool? alreadyTaken,
-}) {
-  return ExamModel(
-    id: id ?? this.id,
-    categoryId: categoryId ?? this.categoryId,
-    title: title ?? this.title,
-    examDate: examDate ?? this.examDate,
-    durationMinutes: durationMinutes ?? this.durationMinutes,
-    showFinalScore: showFinalScore ?? this.showFinalScore,
-    questionCount: questionCount ?? this.questionCount,
-    activeCandidates: activeCandidates ?? this.activeCandidates,
-    alreadyTaken: alreadyTaken ?? this.alreadyTaken,
-  );
-}
+  /// The backend may send an ISO string or a Firestore Timestamp object.
+  static DateTime _parseDate(dynamic value) {
+    if (value is String) return DateTime.parse(value);
 
+    if (value is Map) {
+      final seconds = value['_seconds'] ?? value['seconds'];
+      if (seconds is int) {
+        return DateTime.fromMillisecondsSinceEpoch(
+          seconds * 1000,
+          isUtc: true,
+        );
+      }
+    }
+
+    throw FormatException('Unsupported exam date: $value');
+  }
+
+  ExamModel copyWith({
+    String? id,
+    String? categoryId,
+    String? title,
+    DateTime? examDate,
+    int? durationMinutes,
+    bool? showFinalScore,
+    int? questionCount,
+    int? activeCandidates,
+    bool? alreadyTaken,
+  }) {
+    return ExamModel(
+      id: id ?? this.id,
+      categoryId: categoryId ?? this.categoryId,
+      title: title ?? this.title,
+      examDate: examDate ?? this.examDate,
+      durationMinutes: durationMinutes ?? this.durationMinutes,
+      showFinalScore: showFinalScore ?? this.showFinalScore,
+      questionCount: questionCount ?? this.questionCount,
+      activeCandidates: activeCandidates ?? this.activeCandidates,
+      alreadyTaken: alreadyTaken ?? this.alreadyTaken,
+    );
+  }
 }

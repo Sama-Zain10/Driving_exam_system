@@ -5,16 +5,34 @@ class TokenStorage {
 
   static final FlutterSecureStorage _storage = FlutterSecureStorage();
   static const String _tokenKey = 'auth_token';
+  static const String _expiresKey = 'auth_expires_at';
 
-  static Future<void> save(String token) {
-    return _storage.write(key: _tokenKey, value: token);
+  static Future<void> save(String token, DateTime expiresAt) async {
+    await _storage.write(key: _tokenKey, value: token);
+    await _storage.write(
+      key: _expiresKey,
+      value: expiresAt.toUtc().toIso8601String(),
+    );
   }
 
-  static Future<String?> read() {
-    return _storage.read(key: _tokenKey);
+  /// Returns the token, or null when it is missing or already expired.
+  static Future<String?> read() async {
+    final token = await _storage.read(key: _tokenKey);
+    if (token == null || token.isEmpty) return null;
+
+    final expires = await _storage.read(key: _expiresKey);
+    final expiresAt = expires == null ? null : DateTime.tryParse(expires);
+
+    if (expiresAt != null && !expiresAt.isAfter(DateTime.now())) {
+      await clear();
+      return null;
+    }
+
+    return token;
   }
 
-  static Future<void> clear() {
-    return _storage.delete(key: _tokenKey);
+  static Future<void> clear() async {
+    await _storage.delete(key: _tokenKey);
+    await _storage.delete(key: _expiresKey);
   }
 }

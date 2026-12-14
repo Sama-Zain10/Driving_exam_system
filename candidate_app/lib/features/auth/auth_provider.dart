@@ -1,8 +1,14 @@
 import 'package:flutter/foundation.dart';
 
+import '../../core/network/api_exception.dart';
 import '../../core/storage/token_storage.dart';
+import 'auth_api.dart';
 
 class AuthProvider extends ChangeNotifier {
+  AuthProvider({AuthApi? api}) : _api = api ?? AuthApi();
+
+  final AuthApi _api;
+
   bool _isRestoring = true;
   bool _isLoading = false;
   String? _error;
@@ -17,40 +23,40 @@ class AuthProvider extends ChangeNotifier {
     if (!_isRestoring) return;
 
     final token = await TokenStorage.read();
-    _isLoggedIn = token != null && token.isNotEmpty;
+    _isLoggedIn = token != null;
     _isRestoring = false;
     notifyListeners();
   }
 
-  Future<void> login(String email, String password) async {
-    _isLoading = true;
-    _error = null;
-    notifyListeners();
-
-    try {
-      // TODO: call the login API and save the real token
-      await Future.delayed(const Duration(seconds: 1));
-      await TokenStorage.save('mock-token');
-      _isLoggedIn = true;
-    } catch (e) {
-      _error = e.toString();
-    }
-
-    _isLoading = false;
-    notifyListeners();
+  Future<void> login(String email, String password) {
+    return _run(() => _signIn(email, password));
   }
 
-  Future<void> register(String name, String email, String password) async {
+  Future<void> register(String name, String email, String password) {
+    return _run(() async {
+      await _api.register(name: name, email: email, password: password);
+      // The backend does not return a token on register, so sign in right after.
+      await _signIn(email, password);
+    });
+  }
+
+  Future<void> _signIn(String email, String password) async {
+    final tokens = await _api.login(email: email, password: password);
+    await TokenStorage.save(tokens.idToken, tokens.expiresAt);
+    _isLoggedIn = true;
+  }
+
+  Future<void> _run(Future<void> Function() action) async {
     _isLoading = true;
     _error = null;
     notifyListeners();
 
     try {
-      await Future.delayed(const Duration(seconds: 1));
-      await TokenStorage.save('mock-token');
-      _isLoggedIn = true;
-    } catch (e) {
-      _error = e.toString();
+      await action();
+    } on ApiException catch (e) {
+      _error = e.message;
+    } catch (_) {
+      _error = 'Something went wrong. Please try again.';
     }
 
     _isLoading = false;

@@ -1,4 +1,5 @@
 import '../../exams/models/exam_model.dart';
+import '../models/exam_finish_response.dart';
 import '../models/exam_session_data.dart';
 import 'questions_mock_data.dart';
 
@@ -9,11 +10,12 @@ abstract class ExamSessionRepository {
     required String sessionId,
     required String questionId,
     required bool answer,
+    required int currentQuestion,
   });
 
-  Future<({int? score, int total})> finishExam(String sessionId);
+  Future<ExamFinishResponse> finishExam(String sessionId);
 
-  Future<void> leaveExam(String sessionId);
+  Future<ExamFinishResponse> leaveExam(String sessionId);
 }
 
 class MockExamSessionRepository implements ExamSessionRepository {
@@ -38,13 +40,14 @@ class MockExamSessionRepository implements ExamSessionRepository {
     required String sessionId,
     required String questionId,
     required bool answer,
+    required int currentQuestion,
   }) async {
     await Future.delayed(const Duration(milliseconds: 150));
     _answers[questionId] = answer;
   }
 
   @override
-  Future<({int? score, int total})> finishExam(String sessionId) async {
+  Future<ExamFinishResponse> finishExam(String sessionId) async {
     await Future.delayed(const Duration(milliseconds: 500));
 
     var correct = 0;
@@ -52,14 +55,15 @@ class MockExamSessionRepository implements ExamSessionRepository {
       if (QuestionsMockData.answerKey[questionId] == answer) correct++;
     });
 
-    return (
+    return ExamFinishResponse(
       score: _showScore ? correct : null,
-      total: QuestionsMockData.questions.length,
+      total: _showScore ? QuestionsMockData.questions.length : null,
     );
   }
 
   @override
-  Future<void> leaveExam(String sessionId) async {
+  Future<ExamFinishResponse> leaveExam(String sessionId) async {
     await Future.delayed(const Duration(milliseconds: 300));
+    return ExamFinishResponse(score: _showScore ? 0 : null);
   }
 }
