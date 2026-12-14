@@ -2,8 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../../../core/network/api_exception.dart';
 import '../../exams/models/exam_model.dart';
 import '../data/exam_session_repository.dart';
+import '../models/exam_finish_response.dart';
 import '../models/exam_result.dart';
 import '../models/question_model.dart';
 
@@ -16,6 +18,7 @@ class ExamSessionProvider extends ChangeNotifier {
   String? _sessionId;
   DateTime? _startedAt;
   DateTime? _deadline;
+  Duration _clockOffset = Duration.zero;
   List<QuestionModel> _questions = [];
   final Map<String, bool> _answers = {};
   int _currentIndex = 0;
@@ -62,8 +65,9 @@ class ExamSessionProvider extends ChangeNotifier {
       _questions = data.questions;
       _startedAt = DateTime.now();
       _deadline = data.deadline;
+      _clockOffset = data.clockOffset;
       _updateRemaining();
-      _timer = Timer.periodic(const Duration(seconds: 1), (_) => _onTick());
+      _startTicker();
     } catch (e) {
       _error = e.toString();
     }
@@ -72,8 +76,13 @@ class ExamSessionProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  void _startTicker() {
+    _timer?.cancel();
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) => _onTick());
+  }
+
   void _updateRemaining() {
-    final left = _deadline!.difference(DateTime.now());
+    final left = _deadline!.difference(DateTime.now().add(_clockOffset));
     _remaining = left.isNegative ? Duration.zero : left;
   }
 
@@ -101,6 +110,7 @@ class ExamSessionProvider extends ChangeNotifier {
     final sessionId = _sessionId;
     if (question == null || sessionId == null || _isEnding) return;
 
+    final questionNumber = _currentIndex + 1;
     final previousAnswer = _answers[question.id];
     _answers[question.id] = value;
     _error = null;
@@ -111,6 +121,7 @@ class ExamSessionProvider extends ChangeNotifier {
         sessionId: sessionId,
         questionId: question.id,
         answer: value,
+        currentQuestion: questionNumber,
       );
     } catch (e) {
       if (previousAnswer == null) {
@@ -120,6 +131,11 @@ class ExamSessionProvider extends ChangeNotifier {
       }
       _error = e.toString();
       notifyListeners();
+
+      // The server says the time is over, so close the exam.
+      if (e is ApiException && e.isExpired) {
+        await finish(timeUp: true);
+      }
     }
   }
 
@@ -129,7 +145,7 @@ class ExamSessionProvider extends ChangeNotifier {
 
   Future<void> leave() => _end(ExamOutcome.left);
 
-  Future<void> _end(ExamOutcome outcome) async {
+  Future<void> _end(ExamOutcome requested) async {
     final sessionId = _sessionId;
     if (_isEnding || _result != null || sessionId == null) return;
 
@@ -138,29 +154,26 @@ class ExamSessionProvider extends ChangeNotifier {
     _error = null;
     notifyListeners();
 
-    final timeTaken = DateTime.now().difference(_startedAt!);
+    final localTimeTaken = DateTime.now().difference(_startedAt!);
 
     try {
-      if (outcome == ExamOutcome.left) {
-        await _repository.leaveExam(sessionId);
-        _result = ExamResult(
-          outcome: outcome,
-          score: 0,
-          totalQuestions: _questions.length,
-          timeTaken: timeTaken,
-        );
-      } else {
-        final response = await _repository.finishExam(sessionId);
-        _result = ExamResult(
-          outcome: outcome,
-          score: response.score,
-          totalQuestions: response.total,
-          timeTaken: timeTaken,
-        );
-      }
+      final ExamFinishResponse response = requested == ExamOutcome.left
+          ? await _repository.leaveExam(sessionId)
+          : await _repository.finishExam(sessionId);
+
+      _result = ExamResult(
+        outcome: response.expired ? ExamOutcome.timeUp : requested,
+        score: response.score,
+        totalQuestions: response.total ?? _questions.length,
+        timeTaken: response.timeTakenSeconds != null
+            ? Duration(seconds: response.timeTakenSeconds!)
+            : localTimeTaken,
+      );
     } catch (e) {
       _error = e.toString();
       _isEnding = false;
+      // Keep the timer running, so a failed submission is retried.
+      _startTicker();
     }
 
     notifyListeners();

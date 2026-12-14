@@ -7,7 +7,7 @@ class QuestionModel {
   factory QuestionModel.fromJson(Map<String, dynamic> json) {
     return QuestionModel(
       id: json['id'] as String,
-      text: json['text'] as String,
+      text: json['questionText'] as String,
     );
   }
 }

@@ -4,6 +4,10 @@ import '../../../core/theme/app_colors.dart';
 import '../../exams/models/exam_model.dart';
 import '../models/exam_result.dart';
 
+import 'package:provider/provider.dart';
+
+import '../../exams/providers/exams_provider.dart';
+
 class ResultScreen extends StatelessWidget {
   const ResultScreen({super.key, required this.exam, required this.result});
 
@@ -65,10 +69,7 @@ class ResultScreen extends StatelessWidget {
     final score = result.score;
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(exam.title),
-        automaticallyImplyLeading: false,
-      ),
+      appBar: AppBar(title: Text(exam.title), automaticallyImplyLeading: false),
       body: SafeArea(
         child: Center(
           child: Padding(
@@ -103,7 +104,9 @@ class ResultScreen extends StatelessWidget {
                             children: [
                               const Text(
                                 'Your final score',
-                                style: TextStyle(color: AppColors.textSecondary),
+                                style: TextStyle(
+                                  color: AppColors.textSecondary,
+                                ),
                               ),
                               const SizedBox(height: 8),
                               Text(
@@ -127,7 +130,9 @@ class ResultScreen extends StatelessWidget {
                               Text(
                                 'The examiner chose not to show the final score for this exam.',
                                 textAlign: TextAlign.center,
-                                style: TextStyle(color: AppColors.textSecondary),
+                                style: TextStyle(
+                                  color: AppColors.textSecondary,
+                                ),
                               ),
                             ],
                           ),
@@ -151,7 +156,10 @@ class ResultScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 32),
                 ElevatedButton(
-                  onPressed: () => Navigator.pop(context),
+                  onPressed: () {
+                    context.read<ExamsProvider>().markAsTaken(exam.id);
+                    Navigator.pop(context);
+                  },
                   child: const Text('Back to Exams'),
                 ),
               ],
