@@ -86,7 +86,7 @@ class _EditExamScreenState extends State<EditExamScreen> {
     }
   }
 
-  void _save() {
+  Future<void> _save() async {
     if (_isSaving) return;
 
     if (!_formKey.currentState!.validate()) return;
@@ -94,7 +94,7 @@ class _EditExamScreenState extends State<EditExamScreen> {
     setState(() => _isSaving = true);
 
     try {
-      context.read<ExamsProvider>().updateExam(
+      await context.read<ExamsProvider>().updateExam(
         id: widget.exam.id,
         title: _titleController.text.trim(),
         date: _date,
@@ -104,6 +104,8 @@ class _EditExamScreenState extends State<EditExamScreen> {
         showFinalScore: _showFinalScore,
       );
 
+      if (!mounted) return;
+
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Exam updated successfully'),
@@ -112,11 +114,13 @@ class _EditExamScreenState extends State<EditExamScreen> {
 
       Navigator.pop(context);
     } catch (e) {
+      if (!mounted) return;
+
       setState(() => _isSaving = false);
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Could not update exam. Please try again.'),
+        SnackBar(
+          content: Text('Could not update exam: $e'),
         ),
       );
     }
@@ -224,7 +228,6 @@ class _EditExamScreenState extends State<EditExamScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Header
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.all(20),

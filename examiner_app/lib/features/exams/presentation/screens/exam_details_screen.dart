@@ -5,7 +5,7 @@ import 'package:provider/provider.dart';
 import '../../../monitoring/presentation/screens/monitoring_screen.dart';
 import '../providers/exams_provider.dart';
 
-class ExamDetailsScreen extends StatelessWidget {
+class ExamDetailsScreen extends StatefulWidget {
   final String examId;
 
   const ExamDetailsScreen({
@@ -17,49 +17,100 @@ class ExamDetailsScreen extends StatelessWidget {
   static const Color teal = Color(0xFF18A999);
   static const Color background = Color(0xFFF5F7FB);
 
-  Future<void> _showQuestionDialog(
-    BuildContext context, {
-    String? questionId,
-    String initialText = '',
-    bool initialAnswer = true,
-  }) async {
+  @override
+  State<ExamDetailsScreen> createState() => _ExamDetailsScreenState();
+}
+
+class _ExamDetailsScreenState extends State<ExamDetailsScreen> {
+  bool _isLoadingQuestions = true;
+  bool _isSavingQuestion = false;
+  String? _loadError;
+
+  static const Color navy = ExamDetailsScreen.navy;
+  static const Color teal = ExamDetailsScreen.teal;
+  static const Color background = ExamDetailsScreen.background;
+
+  @override
+  void initState() {
+    super.initState();
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadQuestions();
+    });
+  }
+
+  Future<void> _loadQuestions() async {
+    if (!mounted) return;
+
+    setState(() {
+      _isLoadingQuestions = true;
+      _loadError = null;
+    });
+
+    try {
+      await context.read<ExamsProvider>().loadQuestions(widget.examId);
+
+      if (!mounted) return;
+
+      setState(() {
+        _isLoadingQuestions = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        _isLoadingQuestions = false;
+        _loadError = e.toString();
+      });
+    }
+  }
+
+  Future<void> _showQuestionDialog(BuildContext context) async {
+    if (_isSavingQuestion) return;
+
     final result = await showDialog<_QuestionResult>(
       context: context,
-      builder: (_) => _QuestionDialog(
-        title: questionId == null ? 'Add Question' : 'Edit Question',
-        initialText: initialText,
-        initialAnswer: initialAnswer,
-      ),
+      builder: (_) => const _QuestionDialog(),
     );
 
-    if (result == null || !context.mounted) return;
+    if (result == null || !mounted) return;
 
-    final provider = context.read<ExamsProvider>();
+    setState(() {
+      _isSavingQuestion = true;
+    });
 
-    if (questionId == null) {
-      provider.addQuestion(
-        examId,
-        result.text,
-        result.answer,
-      );
-    } else {
-      provider.updateQuestion(
-        examId: examId,
-        questionId: questionId,
-        text: result.text,
-        correctAnswer: result.answer,
-      );
-    }
+    try {
+      await context.read<ExamsProvider>().addQuestion(
+            widget.examId,
+            result.text,
+            result.answer,
+          );
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          questionId == null
-              ? 'Question added successfully'
-              : 'Question updated successfully',
+      await _loadQuestions();
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Question added successfully'),
         ),
-      ),
-    );
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Could not add question: $e'),
+          backgroundColor: const Color(0xFFD94B4B),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSavingQuestion = false;
+        });
+      }
+    }
   }
 
   Future<void> _confirmDelete(
@@ -99,96 +150,115 @@ class ExamDetailsScreen extends StatelessWidget {
       ),
     );
 
-    if (confirm != true || !context.mounted) return;
+    if (confirm != true || !mounted) return;
 
-    context.read<ExamsProvider>().removeQuestion(
-      examId,
-      questionId,
-    );
+    try {
+      await context.read<ExamsProvider>().removeQuestion(
+            widget.examId,
+            questionId,
+          );
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Question deleted successfully'),
-      ),
-    );
+      await _loadQuestions();
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Question deleted successfully'),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Could not delete question: $e'),
+          backgroundColor: const Color(0xFFD94B4B),
+        ),
+      );
+    }
   }
-  
-Widget _buildEmptyState(BuildContext context) {
-  return LayoutBuilder(
-    builder: (context, constraints) {
-      return SingleChildScrollView(
-        physics: const ClampingScrollPhysics(),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            minHeight: constraints.maxHeight,
-          ),
-          child: Center(
-            child: Padding(
-              padding: const EdgeInsets.all(28),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(25),
-                    decoration: BoxDecoration(
-                      color: teal.withValues(alpha: 0.10),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(
-                      Icons.quiz_outlined,
-                      size: 55,
-                      color: teal,
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  const Text(
-                    'No Questions Yet',
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                      color: navy,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'Start building your examination by adding your first question.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 14,
-                      color: Color(0xFF718096),
-                      height: 1.5,
-                    ),
-                  ),
-                  const SizedBox(height: 22),
-                  FilledButton.icon(
-                    onPressed: () => _showQuestionDialog(context),
-                    icon: const Icon(Icons.add),
-                    label: const Text('Add First Question'),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: navy,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 13,
+
+  Widget _buildEmptyState(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return SingleChildScrollView(
+          physics: const ClampingScrollPhysics(),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight: constraints.maxHeight,
+            ),
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(28),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(25),
+                      decoration: BoxDecoration(
+                        color: teal.withValues(alpha: 0.10),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.quiz_outlined,
+                        size: 55,
+                        color: teal,
                       ),
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 20),
+                    const Text(
+                      'No Questions Yet',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                        color: navy,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Start building your examination by adding your first question.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 14,
+                        color: Color(0xFF718096),
+                        height: 1.5,
+                      ),
+                    ),
+                    const SizedBox(height: 22),
+                    FilledButton.icon(
+                      onPressed: _isSavingQuestion
+                          ? null
+                          : () => _showQuestionDialog(context),
+                      icon: const Icon(Icons.add),
+                      label: const Text('Add First Question'),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: navy,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 13,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
-        ),
-      );
-    },
-  );
-}
+        );
+      },
+    );
+  }
 
   Widget _buildQuestionCard(
     BuildContext context,
     dynamic question,
     int index,
   ) {
-    final isTrue = question.correctAnswer;
+    // The current getQuestions endpoint does not return correctAnswer.
+    final dynamic answerValue = question.correctAnswer;
+    final bool? isTrue = answerValue is bool ? answerValue : null;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
@@ -251,32 +321,11 @@ Widget _buildEmptyState(BuildContext context) {
                     borderRadius: BorderRadius.circular(12),
                   ),
                   onSelected: (value) {
-                    if (value == 'edit') {
-                      _showQuestionDialog(
-                        context,
-                        questionId: question.id,
-                        initialText: question.text,
-                        initialAnswer: question.correctAnswer,
-                      );
-                    } else if (value == 'delete') {
+                    if (value == 'delete') {
                       _confirmDelete(context, question.id);
                     }
                   },
                   itemBuilder: (_) => const [
-                    PopupMenuItem(
-                      value: 'edit',
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.edit_outlined,
-                            size: 19,
-                            color: navy,
-                          ),
-                          SizedBox(width: 10),
-                          Text('Edit Question'),
-                        ],
-                      ),
-                    ),
                     PopupMenuItem(
                       value: 'delete',
                       child: Row(
@@ -295,9 +344,7 @@ Widget _buildEmptyState(BuildContext context) {
                 ),
               ],
             ),
-
             const SizedBox(height: 13),
-
             Text(
               question.text,
               style: const TextStyle(
@@ -307,41 +354,49 @@ Widget _buildEmptyState(BuildContext context) {
                 height: 1.5,
               ),
             ),
-
             const SizedBox(height: 16),
-
             Container(
               padding: const EdgeInsets.symmetric(
                 horizontal: 12,
                 vertical: 10,
               ),
               decoration: BoxDecoration(
-                color: isTrue
-                    ? const Color(0xFFEAF7F1)
-                    : const Color(0xFFFFF0F0),
+                color: isTrue == null
+                    ? const Color(0xFFF1F4F8)
+                    : isTrue
+                        ? const Color(0xFFEAF7F1)
+                        : const Color(0xFFFFF0F0),
                 borderRadius: BorderRadius.circular(11),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(
-                    isTrue
-                        ? Icons.check_circle_rounded
-                        : Icons.cancel_rounded,
+                    isTrue == null
+                        ? Icons.info_outline
+                        : isTrue
+                            ? Icons.check_circle_rounded
+                            : Icons.cancel_rounded,
                     size: 18,
-                    color: isTrue
-                        ? const Color(0xFF21966B)
-                        : const Color(0xFFD94B4B),
+                    color: isTrue == null
+                        ? const Color(0xFF718096)
+                        : isTrue
+                            ? const Color(0xFF21966B)
+                            : const Color(0xFFD94B4B),
                   ),
                   const SizedBox(width: 7),
                   Text(
-                    'Correct Answer: ${isTrue ? "True" : "False"}',
+                    isTrue == null
+                        ? 'Answer key unavailable'
+                        : 'Correct Answer: ${isTrue ? "True" : "False"}',
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
-                      color: isTrue
-                          ? const Color(0xFF21966B)
-                          : const Color(0xFFD94B4B),
+                      color: isTrue == null
+                          ? const Color(0xFF718096)
+                          : isTrue
+                              ? const Color(0xFF21966B)
+                              : const Color(0xFFD94B4B),
                     ),
                   ),
                 ],
@@ -353,9 +408,46 @@ Widget _buildEmptyState(BuildContext context) {
     );
   }
 
+  Widget _buildStat(
+    IconData icon,
+    String value,
+    String label,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(
+          icon,
+          color: teal,
+          size: 20,
+        ),
+        const SizedBox(height: 7),
+        Text(
+          value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 15,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        const SizedBox(height: 3),
+        Text(
+          label,
+          style: TextStyle(
+            color: Colors.white.withValues(alpha: 0.75),
+            fontSize: 11,
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final exam = context.watch<ExamsProvider>().byId(examId);
+    final provider = context.watch<ExamsProvider>();
+    final exam = provider.byId(widget.examId);
 
     if (exam == null) {
       return Scaffold(
@@ -387,11 +479,18 @@ Widget _buildEmptyState(BuildContext context) {
       );
     }
 
+    final questions = exam.questions;
+
     return Scaffold(
       backgroundColor: background,
       appBar: AppBar(
         title: const Text('Exam Details'),
         actions: [
+          IconButton(
+            tooltip: 'Refresh Questions',
+            icon: const Icon(Icons.refresh_rounded),
+            onPressed: _isLoadingQuestions ? null : _loadQuestions,
+          ),
           IconButton(
             tooltip: 'Live Monitoring',
             icon: const Icon(Icons.monitor_heart_rounded),
@@ -407,17 +506,26 @@ Widget _buildEmptyState(BuildContext context) {
           const SizedBox(width: 6),
         ],
       ),
-
-      floatingActionButton: exam.questions.isEmpty
+      floatingActionButton: questions.isEmpty || _isLoadingQuestions
           ? null
           : FloatingActionButton.extended(
-              onPressed: () => _showQuestionDialog(context),
+              onPressed: _isSavingQuestion
+                  ? null
+                  : () => _showQuestionDialog(context),
               backgroundColor: navy,
               foregroundColor: Colors.white,
-              icon: const Icon(Icons.add),
+              icon: _isSavingQuestion
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Icon(Icons.add),
               label: const Text('Add Question'),
             ),
-
       body: Column(
         children: [
           // Exam summary
@@ -499,7 +607,7 @@ Widget _buildEmptyState(BuildContext context) {
                     Expanded(
                       child: _buildStat(
                         Icons.quiz_outlined,
-                        '${exam.questions.length}',
+                        '${questions.length}',
                         'Questions',
                       ),
                     ),
@@ -561,7 +669,7 @@ Widget _buildEmptyState(BuildContext context) {
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Text(
-                    '${exam.questions.length} Total',
+                    '${questions.length} Total',
                     style: const TextStyle(
                       color: teal,
                       fontWeight: FontWeight.bold,
@@ -577,60 +685,84 @@ Widget _buildEmptyState(BuildContext context) {
 
           // Questions list
           Expanded(
-            child: exam.questions.isEmpty
-                ? _buildEmptyState(context)
-                : ListView.builder(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 90),
-                    itemCount: exam.questions.length,
-                    itemBuilder: (context, index) {
-                      final question = exam.questions[index];
+            child: _isLoadingQuestions
+                ? const Center(
+                    child: CircularProgressIndicator(
+                      color: navy,
+                    ),
+                  )
+                : _loadError != null
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.cloud_off_outlined,
+                                size: 48,
+                                color: Color(0xFFD94B4B),
+                              ),
+                              const SizedBox(height: 12),
+                              const Text(
+                                'Could not load questions',
+                                style: TextStyle(
+                                  color: navy,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 16,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                _loadError!,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  color: Color(0xFF718096),
+                                  fontSize: 12,
+                                ),
+                              ),
+                              const SizedBox(height: 16),
+                              FilledButton.icon(
+                                onPressed: _loadQuestions,
+                                icon: const Icon(Icons.refresh),
+                                label: const Text('Try Again'),
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: navy,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    : questions.isEmpty
+                        ? _buildEmptyState(context)
+                        : RefreshIndicator(
+                            onRefresh: _loadQuestions,
+                            color: navy,
+                            child: ListView.builder(
+                              physics:
+                                  const AlwaysScrollableScrollPhysics(),
+                              padding: const EdgeInsets.fromLTRB(
+                                16,
+                                0,
+                                16,
+                                90,
+                              ),
+                              itemCount: questions.length,
+                              itemBuilder: (context, index) {
+                                final question = questions[index];
 
-                      return _buildQuestionCard(
-                        context,
-                        question,
-                        index,
-                      );
-                    },
-                  ),
+                                return _buildQuestionCard(
+                                  context,
+                                  question,
+                                  index,
+                                );
+                              },
+                            ),
+                          ),
           ),
         ],
       ),
-    );
-  }
-
-  Widget _buildStat(
-    IconData icon,
-    String value,
-    String label,
-  ) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(
-          icon,
-          color: teal,
-          size: 20,
-        ),
-        const SizedBox(height: 7),
-        Text(
-          value,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 15,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        const SizedBox(height: 3),
-        Text(
-          label,
-          style: TextStyle(
-            color: Colors.white.withValues(alpha: 0.75),
-            fontSize: 11,
-          ),
-        ),
-      ],
     );
   }
 }
@@ -646,17 +778,9 @@ class _QuestionResult {
   });
 }
 
-// Add / Edit Question Dialog
+// Add Question Dialog
 class _QuestionDialog extends StatefulWidget {
-  final String title;
-  final String initialText;
-  final bool initialAnswer;
-
-  const _QuestionDialog({
-    required this.title,
-    required this.initialText,
-    required this.initialAnswer,
-  });
+  const _QuestionDialog();
 
   @override
   State<_QuestionDialog> createState() => _QuestionDialogState();
@@ -665,7 +789,7 @@ class _QuestionDialog extends StatefulWidget {
 class _QuestionDialogState extends State<_QuestionDialog> {
   late final TextEditingController _controller;
 
-  late bool _answer;
+  bool _answer = true;
   bool _showError = false;
 
   static const Color navy = Color(0xFF173B67);
@@ -674,12 +798,7 @@ class _QuestionDialogState extends State<_QuestionDialog> {
   @override
   void initState() {
     super.initState();
-
-    _controller = TextEditingController(
-      text: widget.initialText,
-    );
-
-    _answer = widget.initialAnswer;
+    _controller = TextEditingController();
   }
 
   @override
@@ -723,19 +842,17 @@ class _QuestionDialogState extends State<_QuestionDialog> {
               color: teal.withValues(alpha: 0.10),
               borderRadius: BorderRadius.circular(11),
             ),
-            child: Icon(
-              widget.initialText.isEmpty
-                  ? Icons.add_circle_outline
-                  : Icons.edit_note_rounded,
+            child: const Icon(
+              Icons.add_circle_outline,
               color: teal,
               size: 23,
             ),
           ),
           const SizedBox(width: 11),
-          Expanded(
+          const Expanded(
             child: Text(
-              widget.title,
-              style: const TextStyle(
+              'Add Question',
+              style: TextStyle(
                 color: navy,
                 fontSize: 18,
                 fontWeight: FontWeight.bold,
@@ -766,7 +883,8 @@ class _QuestionDialogState extends State<_QuestionDialog> {
               textCapitalization: TextCapitalization.sentences,
               decoration: InputDecoration(
                 hintText: 'Enter your question here...',
-                errorText: _showError ? 'Please enter question text' : null,
+                errorText:
+                    _showError ? 'Please enter question text' : null,
                 alignLabelWithHint: true,
                 filled: true,
                 fillColor: const Color(0xFFF8FAFC),
@@ -780,9 +898,7 @@ class _QuestionDialogState extends State<_QuestionDialog> {
                 }
               },
             ),
-
             const SizedBox(height: 22),
-
             const Text(
               'Correct Answer',
               style: TextStyle(
@@ -791,9 +907,7 @@ class _QuestionDialogState extends State<_QuestionDialog> {
                 fontWeight: FontWeight.w600,
               ),
             ),
-
             const SizedBox(height: 10),
-
             SizedBox(
               width: double.infinity,
               child: SegmentedButton<bool>(

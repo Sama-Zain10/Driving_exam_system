@@ -7,7 +7,7 @@ import '../../../../core/widgets/section_title.dart';
 import '../../../categories/presentation/providers/categories_provider.dart';
 import '../../../exams/presentation/providers/exams_provider.dart';
 
-class ExaminerDashboardScreen extends StatelessWidget {
+class ExaminerDashboardScreen extends StatefulWidget {
   final ValueChanged<int> onNavigate;
 
   const ExaminerDashboardScreen({
@@ -16,15 +16,32 @@ class ExaminerDashboardScreen extends StatelessWidget {
   });
 
   @override
+  State<ExaminerDashboardScreen> createState() =>
+      _ExaminerDashboardScreenState();
+}
+
+class _ExaminerDashboardScreenState extends State<ExaminerDashboardScreen> {
+  @override
+  void initState() {
+    super.initState();
+
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      try {
+        await context.read<ExamsProvider>().loadExams();
+      } catch (_) {}
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final onNavigate = widget.onNavigate;
+
     final categoryCount =
         context.watch<CategoriesProvider>().categories.length;
 
     final examCount =
         context.watch<ExamsProvider>().exams.length;
-
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
 
     return Scaffold(
       appBar: const AppHeader(

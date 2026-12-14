@@ -4,34 +4,83 @@ import 'package:provider/provider.dart';
 
 import '../../../../core/widgets/app_header.dart';
 import '../../../../core/widgets/section_title.dart';
+import '../../../exams/data/models/exam_model.dart';
 import '../../../exams/presentation/providers/exams_provider.dart';
 import 'monitoring_screen.dart';
 
-class MonitoringOverviewScreen extends StatelessWidget {
+class MonitoringOverviewScreen extends StatefulWidget {
   const MonitoringOverviewScreen({super.key});
 
+  @override
+  State<MonitoringOverviewScreen> createState() =>
+      _MonitoringOverviewScreenState();
+}
+
+class _MonitoringOverviewScreenState
+    extends State<MonitoringOverviewScreen> {
   static const Color primary = Color(0xFF173B67);
   static const Color secondary = Color(0xFF18A999);
   static const Color background = Color(0xFFF5F7FB);
 
   @override
-  Widget build(BuildContext context) {
-    final exams = context.watch<ExamsProvider>().exams;
+  void initState() {
+    super.initState();
 
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+
+      context.read<ExamsProvider>().loadExams();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: background,
       appBar: const AppHeader(
         title: 'Live Monitoring',
         showBackButton: false,
       ),
-      body: exams.isEmpty
-          ? _buildEmptyState(context)
-          : _buildExamsList(context, exams),
+      body: Consumer<ExamsProvider>(
+        builder: (context, provider, child) {
+          final exams = provider.exams;
+
+          if (provider.isLoading && exams.isEmpty) {
+            return const Center(
+              child: CircularProgressIndicator(
+                color: secondary,
+              ),
+            );
+          }
+
+          if (provider.errorMessage != null && exams.isEmpty) {
+            return _buildErrorState(
+              context,
+              provider.errorMessage!,
+            );
+          }
+
+          if (exams.isEmpty) {
+            return _buildEmptyState(context);
+          }
+
+          return RefreshIndicator(
+            color: secondary,
+            onRefresh: provider.loadExams,
+            child: _buildExamsList(context, exams, provider),
+          );
+        },
+      ),
     );
   }
 
-  Widget _buildExamsList(BuildContext context, List exams) {
+  Widget _buildExamsList(
+    BuildContext context,
+    List<ExamModel> exams,
+    ExamsProvider provider,
+  ) {
     return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.all(20),
       children: [
         Container(
@@ -99,31 +148,44 @@ class MonitoringOverviewScreen extends StatelessWidget {
         for (final exam in exams)
           _buildExamCard(context, exam),
 
+        if (provider.isLoading)
+          const Padding(
+            padding: EdgeInsets.all(12),
+            child: Center(
+              child: CircularProgressIndicator(
+                color: secondary,
+              ),
+            ),
+          ),
+
+        if (provider.errorMessage != null)
+          _buildInlineError(provider.errorMessage!),
+
         const SizedBox(height: 12),
 
         Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: const Color(0xFFFFF7E8),
+            color: const Color(0xFFEAF1F9),
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: const Color(0xFFF2D9A8)),
+            border: Border.all(
+              color: const Color(0xFFD8E5F3),
+            ),
           ),
           child: const Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Icon(
                 Icons.info_outline,
-                color: Color(0xFFB7791F),
+                color: primary,
                 size: 20,
               ),
               SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  'Live candidate data is not connected yet. '
-                  'Real-time monitoring will be available after backend '
-                  'and Firestore integration.',
+                  'Select an examination to view its active candidate sessions. Pull down to refresh the examination list.',
                   style: TextStyle(
-                    color: Color(0xFF805B20),
+                    color: Color(0xFF52657D),
                     fontSize: 12,
                     height: 1.5,
                   ),
@@ -136,7 +198,10 @@ class MonitoringOverviewScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildExamCard(BuildContext context, dynamic exam) {
+  Widget _buildExamCard(
+    BuildContext context,
+    ExamModel exam,
+  ) {
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
       decoration: BoxDecoration(
@@ -229,11 +294,18 @@ class MonitoringOverviewScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildInfo(IconData icon, String text) {
+  Widget _buildInfo(
+    IconData icon,
+    String text,
+  ) {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 14, color: Colors.grey.shade600),
+        Icon(
+          icon,
+          size: 14,
+          color: Colors.grey.shade600,
+        ),
         const SizedBox(width: 4),
         Text(
           text,
@@ -286,6 +358,88 @@ class MonitoringOverviewScreen extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildErrorState(
+    BuildContext context,
+    String message,
+  ) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.cloud_off_rounded,
+              color: Color(0xFFE05252),
+              size: 48,
+            ),
+            const SizedBox(height: 16),
+            const Text(
+              'Unable to Load Exams',
+              style: TextStyle(
+                color: primary,
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: Color(0xFF718096),
+                fontSize: 12,
+                height: 1.5,
+              ),
+            ),
+            const SizedBox(height: 16),
+            ElevatedButton.icon(
+              onPressed: () {
+                context.read<ExamsProvider>().loadExams();
+              },
+              icon: const Icon(Icons.refresh),
+              label: const Text('Try Again'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: primary,
+                foregroundColor: Colors.white,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildInlineError(String message) {
+    return Container(
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF0F0),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          const Icon(
+            Icons.error_outline,
+            color: Color(0xFFE05252),
+            size: 19,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              message,
+              style: const TextStyle(
+                color: Color(0xFFB83232),
+                fontSize: 12,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

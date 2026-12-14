@@ -4,18 +4,47 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../../categories/data/models/category_model.dart';
+import '../../data/models/exam_model.dart';
 import '../providers/exams_provider.dart';
 import 'create_exam_screen.dart';
 import 'edit_exam_screen.dart';
 import 'exam_details_screen.dart';
 
-class ExamsListScreen extends StatelessWidget {
+class ExamsListScreen extends StatefulWidget {
   final CategoryModel category;
 
   const ExamsListScreen({
     super.key,
     required this.category,
   });
+
+  @override
+  State<ExamsListScreen> createState() => _ExamsListScreenState();
+}
+
+class _ExamsListScreenState extends State<ExamsListScreen> {
+  static const Color navy = Color(0xFF173B67);
+  static const Color teal = Color(0xFF18A999);
+  static const Color red = Color(0xFFD94B4B);
+
+  @override
+  void initState() {
+    super.initState();
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _loadExams();
+      }
+    });
+  }
+
+  Future<void> _loadExams() async {
+    try {
+      await context.read<ExamsProvider>().loadExams();
+    } catch (e) {
+      // The provider stores the loading error.
+    }
+  }
 
   Future<void> _confirmDelete(
     BuildContext context,
@@ -27,7 +56,7 @@ class ExamsListScreen extends StatelessWidget {
       builder: (dialogContext) => AlertDialog(
         icon: const Icon(
           Icons.delete_outline_rounded,
-          color: Color(0xFFD94B4B),
+          color: red,
           size: 34,
         ),
         title: const Text('Delete Exam?'),
@@ -41,7 +70,7 @@ class ExamsListScreen extends StatelessWidget {
           ),
           FilledButton(
             style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xFFD94B4B),
+              backgroundColor: red,
               foregroundColor: Colors.white,
             ),
             onPressed: () => Navigator.pop(dialogContext, true),
@@ -51,26 +80,42 @@ class ExamsListScreen extends StatelessWidget {
       ),
     );
 
-    if (confirm == true && context.mounted) {
-      context.read<ExamsProvider>().removeExam(examId);
+    if (confirm != true || !context.mounted) return;
+
+    try {
+      await context.read<ExamsProvider>().removeExam(examId);
+
+      if (!context.mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Exam deleted successfully'),
         ),
       );
+    } catch (e) {
+      if (!context.mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Could not delete exam: $e'),
+        ),
+      );
     }
   }
 
-  void _openCreateExam(BuildContext context) {
-    Navigator.push(
+  Future<void> _openCreateExam(BuildContext context) async {
+    await Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => CreateExamScreen(
-          categoryId: category.id,
+          categoryId: widget.category.id,
         ),
       ),
     );
+
+    if (mounted) {
+      await _loadExams();
+    }
   }
 
   void _openExamDetails(BuildContext context, String examId) {
@@ -84,8 +129,11 @@ class ExamsListScreen extends StatelessWidget {
     );
   }
 
-  void _openEditExam(BuildContext context, dynamic exam) {
-    Navigator.push(
+  Future<void> _openEditExam(
+    BuildContext context,
+    ExamModel exam,
+  ) async {
+    await Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => EditExamScreen(
@@ -93,180 +141,221 @@ class ExamsListScreen extends StatelessWidget {
         ),
       ),
     );
+
+    if (mounted) {
+      await _loadExams();
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final exams = context.watch<ExamsProvider>().examsOf(category.id);
-    final theme = Theme.of(context);
+    final provider = context.watch<ExamsProvider>();
+    final exams = provider.examsOf(widget.category.id);
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(category.name),
+        title: Text(widget.category.name),
+        actions: [
+          IconButton(
+            tooltip: 'Refresh exams',
+            onPressed: provider.isLoading ? null : _loadExams,
+            icon: const Icon(Icons.refresh_rounded),
+          ),
+        ],
       ),
-      floatingActionButton: exams.isEmpty
+      floatingActionButton: exams.isEmpty || provider.isLoading
           ? null
           : FloatingActionButton.extended(
               onPressed: () => _openCreateExam(context),
               icon: const Icon(Icons.add_rounded),
               label: const Text('Create Exam'),
             ),
-      body: exams.isEmpty
-          ? _EmptyExams(
-              onCreate: () => _openCreateExam(context),
-            )
-          : CustomScrollView(
-              slivers: [
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
-                  sliver: SliverToBoxAdapter(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+      body: _buildBody(provider, exams),
+    );
+  }
+
+  Widget _buildBody(
+    ExamsProvider provider,
+    List<ExamModel> exams,
+  ) {
+    if (provider.isLoading && exams.isEmpty) {
+      return const Center(
+        child: CircularProgressIndicator(
+          color: teal,
+        ),
+      );
+    }
+
+    if (provider.errorMessage != null && exams.isEmpty) {
+      return _LoadError(
+        message: provider.errorMessage!,
+        onRetry: _loadExams,
+      );
+    }
+
+    if (exams.isEmpty) {
+      return _EmptyExams(
+        onCreate: () => _openCreateExam(context),
+      );
+    }
+
+    return RefreshIndicator(
+      onRefresh: _loadExams,
+      color: teal,
+      child: CustomScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: [
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
+            sliver: SliverToBoxAdapter(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [
+                          Color(0xFF173B67),
+                          Color(0xFF245C85),
+                        ],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Row(
                       children: [
                         Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.all(20),
+                          padding: const EdgeInsets.all(13),
                           decoration: BoxDecoration(
-                            gradient: const LinearGradient(
-                              colors: [
-                                Color(0xFF173B67),
-                                Color(0xFF245C85),
-                              ],
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                            ),
-                            borderRadius: BorderRadius.circular(20),
+                            color: Colors.white.withValues(alpha: 0.15),
+                            borderRadius: BorderRadius.circular(15),
                           ),
-                          child: Row(
+                          child: const Icon(
+                            Icons.assignment_outlined,
+                            color: Colors.white,
+                            size: 30,
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Container(
-                                padding: const EdgeInsets.all(13),
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withValues(
-                                    alpha: 0.15,
-                                  ),
-                                  borderRadius: BorderRadius.circular(15),
-                                ),
-                                child: const Icon(
-                                  Icons.assignment_outlined,
-                                  color: Colors.white,
-                                  size: 30,
+                              const Text(
+                                'Examination Center',
+                                style: TextStyle(
+                                  color: Colors.white70,
+                                  fontSize: 13,
                                 ),
                               ),
-                              const SizedBox(width: 14),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.start,
-                                  children: [
-                                    const Text(
-                                      'Examination Center',
-                                      style: TextStyle(
-                                        color: Colors.white70,
-                                        fontSize: 13,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 5),
-                                    Text(
-                                      category.name,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 20,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                  ],
+                              const SizedBox(height: 5),
+                              Text(
+                                widget.category.name,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.bold,
                                 ),
                               ),
                             ],
                           ),
                         ),
-                        const SizedBox(height: 24),
-                        Row(
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(height: 24),
+
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Manage Exams',
-                                    style: TextStyle(
-                                      fontSize: 21,
-                                      fontWeight: FontWeight.bold,
-                                      color: Color(0xFF173B67),
-                                  ),
-                                ),
-                                  SizedBox(height: 5),
-                                  Text(
-                                    'Create and organize your examinations.',
-                                    style: TextStyle(
-                                      color: Color(0xFF718096),
-                                      fontSize: 13,
-                                    ),
-                                  ),
-                                ],
+                            Text(
+                              'Manage Exams',
+                              style: TextStyle(
+                                fontSize: 21,
+                                fontWeight: FontWeight.bold,
+                                color: navy,
                               ),
                             ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 13,
-                                vertical: 9,
-                              ),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFE4F5F2),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Text(
-                                '${exams.length} ${exams.length == 1 ? 'Exam' : 'Exams'}',
-                                style: const TextStyle(
-                                  color: Color(0xFF168C7F),
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 12,
-                                ),
+                            SizedBox(height: 5),
+                            Text(
+                              'Create and organize your examinations.',
+                              style: TextStyle(
+                                color: Color(0xFF718096),
+                                fontSize: 13,
                               ),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 14),
-                      ],
-                    ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 13,
+                          vertical: 9,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFE4F5F2),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          '${exams.length} ${exams.length == 1 ? 'Exam' : 'Exams'}',
+                          style: const TextStyle(
+                            color: Color(0xFF168C7F),
+                            fontWeight: FontWeight.bold,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 100),
-                  sliver: SliverList(
-                    delegate: SliverChildBuilderDelegate(
-                      (context, index) {
-                        final exam = exams[index];
 
-                        return _ExamCard(
-                          title: exam.title,
-                          date: DateFormat.yMMMd().format(exam.date),
-                          duration: exam.durationMinutes,
-                          questionCount: exam.questions.length,
-                          onTap: () => _openExamDetails(
-                            context,
-                            exam.id,
-                          ),
-                          onEdit: () => _openEditExam(
-                            context,
-                            exam,
-                          ),
-                          onDelete: () => _confirmDelete(
-                            context,
-                            exam.id,
-                            exam.title,
-                          ),
-                        );
-                      },
-                      childCount: exams.length,
-                    ),
-                  ),
-                ),
-              ],
+                  const SizedBox(height: 14),
+                ],
+              ),
             ),
+          ),
+
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 100),
+            sliver: SliverList(
+              delegate: SliverChildBuilderDelegate(
+                (context, index) {
+                  final exam = exams[index];
+
+                  return _ExamCard(
+                    title: exam.title,
+                    date: DateFormat.yMMMd().format(exam.date),
+                    duration: exam.durationMinutes,
+                    questionCount: exam.questionCount,
+                    onTap: () => _openExamDetails(
+                      context,
+                      exam.id,
+                    ),
+                    onEdit: () => _openEditExam(
+                      context,
+                      exam,
+                    ),
+                    onDelete: () => _confirmDelete(
+                      context,
+                      exam.id,
+                      exam.title,
+                    ),
+                  );
+                },
+                childCount: exams.length,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -376,9 +465,11 @@ class _ExamCard extends StatelessWidget {
                   ),
                 ],
               ),
+
               const SizedBox(height: 18),
               const Divider(height: 1),
               const SizedBox(height: 14),
+
               Wrap(
                 spacing: 18,
                 runSpacing: 12,
@@ -397,7 +488,9 @@ class _ExamCard extends StatelessWidget {
                   ),
                 ],
               ),
+
               const SizedBox(height: 14),
+
               const Row(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
@@ -507,6 +600,58 @@ class _EmptyExams extends StatelessWidget {
               onPressed: onCreate,
               icon: const Icon(Icons.add_rounded),
               label: const Text('Create First Exam'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _LoadError extends StatelessWidget {
+  final String message;
+  final VoidCallback onRetry;
+
+  const _LoadError({
+    required this.message,
+    required this.onRetry,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.cloud_off_rounded,
+              size: 55,
+              color: Color(0xFFD94B4B),
+            ),
+            const SizedBox(height: 16),
+            const Text(
+              'Could Not Load Exams',
+              style: TextStyle(
+                fontSize: 19,
+                fontWeight: FontWeight.bold,
+                color: Color(0xFF173B67),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: Color(0xFF718096),
+              ),
+            ),
+            const SizedBox(height: 20),
+            FilledButton.icon(
+              onPressed: onRetry,
+              icon: const Icon(Icons.refresh_rounded),
+              label: const Text('Try Again'),
             ),
           ],
         ),

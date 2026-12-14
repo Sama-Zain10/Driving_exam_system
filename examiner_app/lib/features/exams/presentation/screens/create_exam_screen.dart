@@ -82,27 +82,35 @@ class _CreateExamScreenState extends State<CreateExamScreen> {
     setState(() => _isSaving = true);
 
     try {
-      context.read<ExamsProvider>().addExam(
+      await context.read<ExamsProvider>().addExam(
         categoryId: widget.categoryId,
         title: _titleController.text.trim(),
         date: _date!,
-        durationMinutes: int.parse(_durationController.text.trim()),
+        durationMinutes: int.parse(
+          _durationController.text.trim(),
+        ),
         showFinalScore: _showFinalScore,
       );
 
-      if (mounted) {
-        Navigator.pop(context);
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() => _isSaving = false);
+      if (!mounted) return;
 
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Something went wrong. Please try again.'),
-          ),
-        );
-      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Exam created successfully'),
+        ),
+      );
+
+      Navigator.pop(context);
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() => _isSaving = false);
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Could not create exam: $e'),
+        ),
+      );
     }
   }
 
@@ -216,7 +224,6 @@ class _CreateExamScreenState extends State<CreateExamScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Header
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.all(20),
@@ -283,7 +290,6 @@ class _CreateExamScreenState extends State<CreateExamScreen> {
 
                 const SizedBox(height: 16),
 
-                // Exam name
                 TextFormField(
                   controller: _titleController,
                   textCapitalization: TextCapitalization.sentences,
@@ -307,7 +313,6 @@ class _CreateExamScreenState extends State<CreateExamScreen> {
 
                 const SizedBox(height: 18),
 
-                // Duration
                 TextFormField(
                   controller: _durationController,
                   keyboardType: TextInputType.number,
@@ -348,7 +353,6 @@ class _CreateExamScreenState extends State<CreateExamScreen> {
 
                 const SizedBox(height: 14),
 
-                // Final score setting
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 15,
@@ -415,7 +419,6 @@ class _CreateExamScreenState extends State<CreateExamScreen> {
 
                 const SizedBox(height: 30),
 
-                // Create button
                 SizedBox(
                   width: double.infinity,
                   height: 54,
