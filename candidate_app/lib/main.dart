@@ -1,6 +1,8 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import 'firebase_options.dart';
 import 'core/theme/app_theme.dart';
 import 'features/auth/auth_gate.dart';
 import 'features/auth/auth_provider.dart';
@@ -11,7 +13,19 @@ import 'features/exam_session/providers/exam_session_provider.dart';
 import 'features/exams/data/api_exams_repository.dart';
 import 'features/exams/providers/exams_provider.dart';
 
-void main() {
+
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  debugPrint('STEP 1: Flutter initialized');
+
+  await Firebase.initializeApp(
+    options: DefaultFirebaseOptions.currentPlatform,
+  );
+
+  debugPrint('STEP 2: Firebase initialized');
+
   runApp(
     MultiProvider(
       providers: [
@@ -31,8 +45,9 @@ void main() {
       child: const CandidateApp(),
     ),
   );
-}
 
+  debugPrint('STEP 3: runApp called');
+}
 class CandidateApp extends StatelessWidget {
   const CandidateApp({super.key});
 

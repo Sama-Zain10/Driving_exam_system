@@ -1,3 +1,4 @@
+
 import 'package:flutter/foundation.dart';
 
 import '../data/categories_repository.dart';
@@ -11,6 +12,7 @@ class CategoriesProvider extends ChangeNotifier {
 
   List<CategoryModel> _categories = [];
   bool _isLoading = false;
+  bool _isRefreshing = false;
   String? _error;
 
   List<CategoryModel> get categories => _categories;
@@ -18,6 +20,8 @@ class CategoriesProvider extends ChangeNotifier {
   String? get error => _error;
 
   Future<void> loadCategories() async {
+    if (_isLoading || _isRefreshing) return;
+
     _isLoading = true;
     _error = null;
     notifyListeners();
@@ -29,6 +33,24 @@ class CategoriesProvider extends ChangeNotifier {
     }
 
     _isLoading = false;
+    notifyListeners();
+  }
+
+  Future<void> refreshCategories() async {
+    if (_isLoading || _isRefreshing) return;
+
+    _isRefreshing = true;
+
+    try {
+      _categories = await _repository.getCategories();
+      _error = null;
+    } catch (e) {
+      if (_categories.isEmpty) {
+        _error = e.toString();
+      }
+    }
+
+    _isRefreshing = false;
     notifyListeners();
   }
 }

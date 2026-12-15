@@ -1,3 +1,4 @@
+
 import 'package:flutter/foundation.dart';
 
 import '../data/exams_repository.dart';
@@ -12,6 +13,7 @@ class ExamsProvider extends ChangeNotifier {
   List<ExamModel> _exams = [];
   DateTime? _selectedDate;
   bool _isLoading = false;
+  bool _isRefreshing = false;
   String? _error;
 
   bool get isLoading => _isLoading;
@@ -31,6 +33,8 @@ class ExamsProvider extends ChangeNotifier {
   }
 
   Future<void> loadExams(String categoryId) async {
+    if (_isLoading || _isRefreshing) return;
+
     _isLoading = true;
     _error = null;
     _selectedDate = null;
@@ -43,6 +47,39 @@ class ExamsProvider extends ChangeNotifier {
     }
 
     _isLoading = false;
+    notifyListeners();
+  }
+
+  Future<void> refreshExams(String categoryId) async {
+    if (_isLoading || _isRefreshing) return;
+
+    _isRefreshing = true;
+
+    try {
+      final updatedExams =
+          await _repository.getExamsByCategory(categoryId);
+
+      _exams = updatedExams.map((updatedExam) {
+        final oldExam = _exams.where(
+          (exam) => exam.id == updatedExam.id,
+        );
+
+        if (oldExam.isEmpty) return updatedExam;
+
+        return updatedExam.copyWith(
+          alreadyTaken: oldExam.first.alreadyTaken ||
+              updatedExam.alreadyTaken,
+        );
+      }).toList();
+
+      _error = null;
+    } catch (e) {
+      if (_exams.isEmpty) {
+        _error = e.toString();
+      }
+    }
+
+    _isRefreshing = false;
     notifyListeners();
   }
 
@@ -61,16 +98,6 @@ class ExamsProvider extends ChangeNotifier {
         .map((exam) =>
             exam.id == examId ? exam.copyWith(alreadyTaken: true) : exam)
         .toList();
-    notifyListeners();
-  }
-
-    Future<void> refreshExams(String categoryId) async {
-    try {
-      _exams = await _repository.getExamsByCategory(categoryId);
-      _error = null;
-    } catch (e) {
-      if (_exams.isEmpty) _error = e.toString();
-    }
     notifyListeners();
   }
 }

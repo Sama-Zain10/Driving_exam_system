@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+
 import '../../core/theme/app_colors.dart';
 import 'auth_provider.dart';
-import '../categories/screens/categories_screen.dart';
+import 'login_screen.dart';
+
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
 
@@ -42,17 +44,16 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
     if (auth.error != null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(auth.error!),
-          backgroundColor: AppColors.error,
+        SnackBar(content: Text(auth.error!), backgroundColor: AppColors.error),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Account created successfully. Please log in.'),
         ),
       );
-            } else if (auth.isLoggedIn) {
-      Navigator.pushAndRemoveUntil(
-        context,
-        MaterialPageRoute(builder: (_) => const CategoriesScreen()),
-        (route) => false,
-      );
+
+      Navigator.pop(context);
     }
   }
 

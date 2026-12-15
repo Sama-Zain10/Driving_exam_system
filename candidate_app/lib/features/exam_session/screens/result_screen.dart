@@ -155,11 +155,8 @@ class ResultScreen extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 32),
-                ElevatedButton(
-                  onPressed: () {
-                    context.read<ExamsProvider>().markAsTaken(exam.id);
-                    Navigator.pop(context);
-                  },
+                                ElevatedButton(
+                  onPressed: () => Navigator.pop(context),
                   child: const Text('Back to Exams'),
                 ),
               ],

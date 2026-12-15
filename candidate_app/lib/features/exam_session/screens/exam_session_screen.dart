@@ -6,6 +6,7 @@ import '../../exams/models/exam_model.dart';
 import '../../exams/providers/exams_provider.dart';
 import '../providers/exam_session_provider.dart';
 import 'result_screen.dart';
+import '../models/exam_result.dart';
 
 class ExamSessionScreen extends StatefulWidget {
   const ExamSessionScreen({super.key, required this.exam});
@@ -73,6 +74,17 @@ class _ExamSessionScreenState extends State<ExamSessionScreen> {
     });
   }
 
+  String _savedStatus(ExamOutcome outcome) {
+    switch (outcome) {
+      case ExamOutcome.finished:
+        return 'completed';
+      case ExamOutcome.timeUp:
+        return 'expired';
+      case ExamOutcome.left:
+        return 'abandoned';
+    }
+  }
+
   void _openResultIfReady(ExamSessionProvider provider) {
     final result = provider.result;
     if (result == null || _openedResult) return;
@@ -80,7 +92,10 @@ class _ExamSessionScreenState extends State<ExamSessionScreen> {
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      context.read<ExamsProvider>().markAsTaken(widget.exam.id);
+
+      final examsProvider = context.read<ExamsProvider>();
+      examsProvider.markAsTaken(widget.exam.id);
+
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(

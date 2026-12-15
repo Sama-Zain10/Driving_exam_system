@@ -1,4 +1,12 @@
-enum ExamStatus { available, full, completed }
+enum ExamStatus {
+  available,
+  full,
+  inProgress,
+  completed,
+  abandoned,
+  expired,
+  unavailable,
+}
 
 class ExamModel {
   static const int maxActiveCandidates = 2;
@@ -13,6 +21,14 @@ class ExamModel {
   final int activeCandidates;
   final bool alreadyTaken;
 
+  /// Sent by getCandidateExams for the logged-in candidate:
+  /// available, inProgress, completed, abandoned, expired or unavailable.
+  final String? candidateStatus;
+
+  /// Only present while the exam is in progress.
+  final String? sessionId;
+  final int? currentQuestion;
+
   const ExamModel({
     required this.id,
     required this.categoryId,
@@ -23,25 +39,47 @@ class ExamModel {
     this.questionCount,
     this.activeCandidates = 0,
     this.alreadyTaken = false,
+    this.candidateStatus,
+    this.sessionId,
+    this.currentQuestion,
   });
 
   ExamStatus get status {
+    switch (candidateStatus) {
+      case 'inProgress':
+        return ExamStatus.inProgress;
+      case 'completed':
+        return ExamStatus.completed;
+      case 'abandoned':
+        return ExamStatus.abandoned;
+      case 'expired':
+        return ExamStatus.expired;
+      case 'unavailable':
+        return ExamStatus.unavailable;
+    }
     if (alreadyTaken) return ExamStatus.completed;
     if (activeCandidates >= maxActiveCandidates) return ExamStatus.full;
     return ExamStatus.available;
   }
 
   factory ExamModel.fromJson(Map<String, dynamic> json) {
+    final session = json['session'];
+
     return ExamModel(
       id: json['id'] as String,
       categoryId: json['categoryId'] as String,
       title: json['title'] as String,
       examDate: _parseDate(json['examDate']),
-      durationMinutes: json['durationMinutes'] as int,
+      durationMinutes: (json['durationMinutes'] as num).toInt(),
       showFinalScore: json['showFinalScore'] as bool,
-      questionCount: json['questionCount'] as int?,
-      activeCandidates: (json['activeCandidates'] as int?) ?? 0,
+      questionCount: (json['questionCount'] as num?)?.toInt(),
+      activeCandidates: (json['activeCandidates'] as num?)?.toInt() ?? 0,
       alreadyTaken: (json['alreadyTaken'] as bool?) ?? false,
+      candidateStatus: json['candidateStatus'] as String?,
+      sessionId: session is Map ? session['sessionId'] as String? : null,
+      currentQuestion: session is Map
+          ? (session['currentQuestion'] as num?)?.toInt()
+          : null,
     );
   }
 
@@ -62,27 +100,36 @@ class ExamModel {
     throw FormatException('Unsupported exam date: $value');
   }
 
-  ExamModel copyWith({
-    String? id,
-    String? categoryId,
-    String? title,
-    DateTime? examDate,
-    int? durationMinutes,
-    bool? showFinalScore,
-    int? questionCount,
-    int? activeCandidates,
-    bool? alreadyTaken,
-  }) {
+  ExamModel copyWith({bool? alreadyTaken}) {
     return ExamModel(
-      id: id ?? this.id,
-      categoryId: categoryId ?? this.categoryId,
-      title: title ?? this.title,
-      examDate: examDate ?? this.examDate,
-      durationMinutes: durationMinutes ?? this.durationMinutes,
-      showFinalScore: showFinalScore ?? this.showFinalScore,
-      questionCount: questionCount ?? this.questionCount,
-      activeCandidates: activeCandidates ?? this.activeCandidates,
+      id: id,
+      categoryId: categoryId,
+      title: title,
+      examDate: examDate,
+      durationMinutes: durationMinutes,
+      showFinalScore: showFinalScore,
+      questionCount: questionCount,
+      activeCandidates: activeCandidates,
       alreadyTaken: alreadyTaken ?? this.alreadyTaken,
+      candidateStatus: candidateStatus,
+      sessionId: sessionId,
+      currentQuestion: currentQuestion,
+    );
+  }
+
+  /// Used right after the candidate ends an exam, before the list is refreshed.
+  ExamModel withCandidateStatus(String status) {
+    return ExamModel(
+      id: id,
+      categoryId: categoryId,
+      title: title,
+      examDate: examDate,
+      durationMinutes: durationMinutes,
+      showFinalScore: showFinalScore,
+      questionCount: questionCount,
+      activeCandidates: activeCandidates,
+      alreadyTaken: alreadyTaken,
+      candidateStatus: status,
     );
   }
 }

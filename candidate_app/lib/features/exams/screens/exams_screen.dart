@@ -1,3 +1,6 @@
+
+import 'dart:async';
+
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -18,12 +21,35 @@ class ExamsScreen extends StatefulWidget {
 }
 
 class _ExamsScreenState extends State<ExamsScreen> {
+  Timer? _refreshTimer;
+
   @override
   void initState() {
     super.initState();
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<ExamsProvider>().loadExams(widget.category.id);
+      _startAutoRefresh();
     });
+  }
+
+  void _startAutoRefresh() {
+    _refreshTimer = Timer.periodic(
+      const Duration(seconds: 15),
+      (_) {
+        if (!mounted) return;
+
+        if (ModalRoute.of(context)?.isCurrent == true) {
+          context.read<ExamsProvider>().refreshExams(widget.category.id);
+        }
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _refreshTimer?.cancel();
+    super.dispose();
   }
 
   Future<void> _pickDate() async {
@@ -155,24 +181,36 @@ class _ExamsScreenState extends State<ExamsScreen> {
         physics: const AlwaysScrollableScrollPhysics(),
         itemCount: exams.length,
         separatorBuilder: (_, _) => const SizedBox(height: 12),
-        itemBuilder: (context, index) => _ExamCard(exam: exams[index]),
+        itemBuilder: (context, index) => _ExamCard(
+          exam: exams[index],
+          categoryId: widget.category.id,
+        ),
       ),
     );
   }
 }
 
 class _ExamCard extends StatelessWidget {
-  const _ExamCard({required this.exam});
+  const _ExamCard({
+    required this.exam,
+    required this.categoryId,
+  });
 
   final ExamModel exam;
+  final String categoryId;
 
   Color get _statusColor {
     switch (exam.status) {
       case ExamStatus.available:
         return AppColors.success;
+      case ExamStatus.inProgress:
+        return AppColors.secondary;
       case ExamStatus.full:
+      case ExamStatus.expired:
         return AppColors.warning;
       case ExamStatus.completed:
+      case ExamStatus.abandoned:
+      case ExamStatus.unavailable:
         return AppColors.textSecondary;
     }
   }
@@ -181,10 +219,18 @@ class _ExamCard extends StatelessWidget {
     switch (exam.status) {
       case ExamStatus.available:
         return 'Available';
+      case ExamStatus.inProgress:
+        return 'In progress';
       case ExamStatus.full:
         return 'Full';
       case ExamStatus.completed:
         return 'Completed';
+      case ExamStatus.abandoned:
+        return 'Left';
+      case ExamStatus.expired:
+        return 'Time expired';
+      case ExamStatus.unavailable:
+        return 'Unavailable';
     }
   }
 
@@ -192,11 +238,32 @@ class _ExamCard extends StatelessWidget {
     switch (exam.status) {
       case ExamStatus.available:
         return 'Start Exam';
+      case ExamStatus.inProgress:
+        return 'Continue Exam';
       case ExamStatus.full:
         return 'Exam is full, try again later';
       case ExamStatus.completed:
         return 'Already taken';
+      case ExamStatus.abandoned:
+        return 'You left this exam';
+      case ExamStatus.expired:
+        return 'Time expired';
+      case ExamStatus.unavailable:
+        return 'Not available';
     }
+  }
+
+  Future<void> _startExam(BuildContext context) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ExamSessionScreen(exam: exam),
+      ),
+    );
+
+    if (!context.mounted) return;
+
+    await context.read<ExamsProvider>().refreshExams(categoryId);
   }
 
   @override
@@ -259,14 +326,7 @@ class _ExamCard extends StatelessWidget {
             const SizedBox(height: 16),
             ElevatedButton(
               onPressed: exam.status == ExamStatus.available
-                  ? () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => ExamSessionScreen(exam: exam),
-                        ),
-                      );
-                    }
+                  ? () => _startExam(context)
                   : null,
               child: Text(_buttonLabel),
             ),
@@ -289,7 +349,10 @@ class _InfoRow extends StatelessWidget {
       children: [
         Icon(icon, size: 18, color: AppColors.textSecondary),
         const SizedBox(width: 8),
-        Text(text, style: const TextStyle(color: AppColors.textSecondary)),
+        Text(
+          text,
+          style: const TextStyle(color: AppColors.textSecondary),
+        ),
       ],
     );
   }

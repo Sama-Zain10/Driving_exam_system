@@ -1,3 +1,6 @@
+
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -16,12 +19,35 @@ class CategoriesScreen extends StatefulWidget {
 }
 
 class _CategoriesScreenState extends State<CategoriesScreen> {
+  Timer? _refreshTimer;
+
   @override
   void initState() {
     super.initState();
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<CategoriesProvider>().loadCategories();
+      _startAutoRefresh();
     });
+  }
+
+  void _startAutoRefresh() {
+    _refreshTimer = Timer.periodic(
+      const Duration(seconds: 30),
+      (_) {
+        if (!mounted) return;
+
+        if (ModalRoute.of(context)?.isCurrent == true) {
+          context.read<CategoriesProvider>().refreshCategories();
+        }
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _refreshTimer?.cancel();
+    super.dispose();
   }
 
   Future<void> _logout() async {
@@ -112,17 +138,21 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
       );
     }
 
-    return GridView.builder(
-      itemCount: provider.categories.length,
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        crossAxisSpacing: 16,
-        mainAxisSpacing: 16,
-        childAspectRatio: 0.85,
+    return RefreshIndicator(
+      onRefresh: provider.refreshCategories,
+      child: GridView.builder(
+        physics: const AlwaysScrollableScrollPhysics(),
+        itemCount: provider.categories.length,
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 2,
+          crossAxisSpacing: 16,
+          mainAxisSpacing: 16,
+          childAspectRatio: 0.85,
+        ),
+        itemBuilder: (context, index) {
+          return _CategoryCard(category: provider.categories[index]);
+        },
       ),
-      itemBuilder: (context, index) {
-        return _CategoryCard(category: provider.categories[index]);
-      },
     );
   }
 }

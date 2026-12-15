@@ -19,26 +19,41 @@ class AuthProvider extends ChangeNotifier {
   String? get error => _error;
   bool get isLoggedIn => _isLoggedIn;
 
-  Future<void> restoreSession() async {
-    if (!_isRestoring) return;
+  
+Future<void> restoreSession() async {
+  if (!_isRestoring) return;
+
+  try {
+    debugPrint('AUTH: Restoring session...');
 
     final token = await TokenStorage.read();
+
     _isLoggedIn = token != null;
+
+    debugPrint('AUTH: Token exists = ${token != null}');
+  } catch (e) {
+    debugPrint('AUTH RESTORE ERROR: $e');
+    _isLoggedIn = false;
+  } finally {
     _isRestoring = false;
     notifyListeners();
+    debugPrint('AUTH: Restore completed');
   }
+}
+
 
   Future<void> login(String email, String password) {
     return _run(() => _signIn(email, password));
   }
-
-  Future<void> register(String name, String email, String password) {
-    return _run(() async {
-      await _api.register(name: name, email: email, password: password);
-      // The backend does not return a token on register, so sign in right after.
-      await _signIn(email, password);
-    });
-  }
+Future<void> register(String name, String email, String password) {
+  return _run(() async {
+    await _api.register(
+      name: name,
+      email: email,
+      password: password,
+    );
+  });
+}
 
   Future<void> _signIn(String email, String password) async {
     final tokens = await _api.login(email: email, password: password);
