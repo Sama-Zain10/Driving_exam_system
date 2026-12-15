@@ -8,6 +8,7 @@ class NotificationModel {
   final bool isRead;
   final DateTime? createdAt;
   final DateTime? readAt;
+  final String type;
 
   const NotificationModel({
     required this.notificationId,
@@ -18,6 +19,7 @@ class NotificationModel {
     required this.isRead,
     this.createdAt,
     this.readAt,
+    this.type = "",
   });
 
   factory NotificationModel.fromJson(Map<String, dynamic> json) {
@@ -30,6 +32,7 @@ class NotificationModel {
       isRead: json['isRead'] == true,
       createdAt: _parseDate(json['createdAt']),
       readAt: _parseDate(json['readAt']),
+      type: json['type']?.toString() ?? '',
     );
   }
 
@@ -58,6 +61,7 @@ class NotificationModel {
       isRead: isRead ?? this.isRead,
       createdAt: createdAt,
       readAt: readAt ?? this.readAt,
+      type: type,
     );
   }
 }

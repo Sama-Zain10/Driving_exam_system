@@ -24,7 +24,9 @@ class MonitoringScreen extends StatelessWidget {
       create: (_) => MonitoringProvider(
         totalQuestions: exam.questionCount,
         durationMinutes: exam.durationMinutes,
-      )..loadSessions(exam.id),
+      )
+        ..loadSessions(exam.id)
+        ..startPolling(exam.id),
       child: _MonitoringView(exam: exam),
     );
   }
@@ -45,7 +47,7 @@ class _MonitoringView extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: background,
-      appBar: AppHeader(
+      appBar: const AppHeader(
         title: 'Live Monitoring',
       ),
       body: Consumer<MonitoringProvider>(
@@ -58,25 +60,15 @@ class _MonitoringView extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(16, 18, 16, 25),
               children: [
                 _buildExamOverview(),
-
                 const SizedBox(height: 22),
-
                 _buildSectionTitle(),
-
                 const SizedBox(height: 16),
-
                 _buildConnectionStatus(provider),
-
                 const SizedBox(height: 16),
-
                 _buildStatistics(provider),
-
                 const SizedBox(height: 16),
-
-                _buildCandidatesContent(provider),
-
+                _buildCandidatesContent(context, provider),
                 const SizedBox(height: 16),
-
                 _buildInformationCard(),
               ],
             ),
@@ -149,9 +141,7 @@ class _MonitoringView extends StatelessWidget {
               ),
             ],
           ),
-
           const SizedBox(height: 20),
-
           Text(
             exam.title,
             style: const TextStyle(
@@ -160,9 +150,7 @@ class _MonitoringView extends StatelessWidget {
               fontWeight: FontWeight.bold,
             ),
           ),
-
           const SizedBox(height: 20),
-
           Row(
             children: [
               Expanded(
@@ -201,11 +189,7 @@ class _MonitoringView extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(
-          icon,
-          color: teal,
-          size: 20,
-        ),
+        Icon(icon, color: teal, size: 20),
         const SizedBox(height: 8),
         Text(
           value,
@@ -259,7 +243,7 @@ class _MonitoringView extends StatelessWidget {
               ),
               SizedBox(height: 3),
               Text(
-                'Track examination activity',
+                'Updates automatically every 5 seconds',
                 style: TextStyle(
                   fontSize: 12,
                   color: Color(0xFF718096),
@@ -274,7 +258,7 @@ class _MonitoringView extends StatelessWidget {
 
   Widget _buildConnectionStatus(MonitoringProvider provider) {
     final bool hasError = provider.errorMessage != null;
-    final bool isLoading = provider.isLoading;
+    final bool isLoading = provider.isLoading && !provider.hasSessions;
 
     final Color statusColor = hasError
         ? const Color(0xFFE05252)
@@ -292,16 +276,14 @@ class _MonitoringView extends StatelessWidget {
         ? 'Could not load candidate sessions.'
         : isLoading
             ? 'Loading examination sessions...'
-            : 'Monitoring data was loaded successfully.';
+            : 'Live data refreshes automatically.';
 
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: const Color(0xFFE8EDF4),
-        ),
+        border: Border.all(color: const Color(0xFFE8EDF4)),
       ),
       child: Row(
         children: [
@@ -360,7 +342,7 @@ class _MonitoringView extends StatelessWidget {
                   ? 'Error'
                   : isLoading
                       ? 'Loading'
-                      : 'Connected',
+                      : 'Live',
               style: TextStyle(
                 color: statusColor,
                 fontSize: 11,
@@ -378,7 +360,7 @@ class _MonitoringView extends StatelessWidget {
       children: [
         Expanded(
           child: _buildStatisticCard(
-            'Active',
+            'In Progress',
             provider.inProgressCount,
             Icons.play_circle_outline_rounded,
             teal,
@@ -396,7 +378,7 @@ class _MonitoringView extends StatelessWidget {
         const SizedBox(width: 10),
         Expanded(
           child: _buildStatisticCard(
-            'Disconnected',
+            'Left / Expired',
             provider.disconnectedCount,
             Icons.cloud_off_rounded,
             const Color(0xFFE5A33D),
@@ -420,17 +402,11 @@ class _MonitoringView extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(15),
-        border: Border.all(
-          color: const Color(0xFFE8EDF4),
-        ),
+        border: Border.all(color: const Color(0xFFE8EDF4)),
       ),
       child: Column(
         children: [
-          Icon(
-            icon,
-            color: color,
-            size: 22,
-          ),
+          Icon(icon, color: color, size: 22),
           const SizedBox(height: 9),
           Text(
             '$count',
@@ -455,14 +431,15 @@ class _MonitoringView extends StatelessWidget {
     );
   }
 
-  Widget _buildCandidatesContent(MonitoringProvider provider) {
+  Widget _buildCandidatesContent(
+    BuildContext context,
+    MonitoringProvider provider,
+  ) {
     if (provider.isLoading && !provider.hasSessions) {
       return const Padding(
         padding: EdgeInsets.all(35),
         child: Center(
-          child: CircularProgressIndicator(
-            color: teal,
-          ),
+          child: CircularProgressIndicator(color: teal),
         ),
       );
     }
@@ -482,7 +459,7 @@ class _MonitoringView extends StatelessWidget {
           children: [
             const Expanded(
               child: Text(
-                'Active Candidates',
+                'Candidates',
                 style: TextStyle(
                   color: navy,
                   fontSize: 16,
@@ -500,14 +477,12 @@ class _MonitoringView extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 12),
-
         ...provider.sessions.map(
           (session) => Padding(
             padding: const EdgeInsets.only(bottom: 12),
-            child: _buildCandidateCard(session),
+            child: _buildCandidateCard(context, provider, session),
           ),
         ),
-
         if (provider.hasMore)
           Center(
             child: OutlinedButton.icon(
@@ -521,150 +496,216 @@ class _MonitoringView extends StatelessWidget {
               label: const Text('Load More'),
             ),
           ),
-
-        if (provider.isLoading)
-          const Padding(
-            padding: EdgeInsets.all(12),
-            child: Center(
-              child: CircularProgressIndicator(
-                color: teal,
-              ),
-            ),
-          ),
       ],
     );
   }
 
-  Widget _buildCandidateCard(CandidateSession session) {
+  Widget _buildCandidateCard(
+    BuildContext context,
+    MonitoringProvider provider,
+    CandidateSession session,
+  ) {
     final statusColor = _statusColor(session.status);
+    final isActive = session.status == CandidateStatus.inProgress;
 
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: const Color(0xFFE8EDF4),
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+        onTap: () => _showSessionDetails(context, provider, session),
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFFE8EDF4)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              CircleAvatar(
-                radius: 22,
-                backgroundColor: teal.withValues(alpha: 0.10),
-                child: const Icon(
-                  Icons.person_outline_rounded,
-                  color: teal,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      session.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: navy,
-                        fontSize: 14,
+              Row(
+                children: [
+                  CircleAvatar(
+                    radius: 22,
+                    backgroundColor: teal.withValues(alpha: 0.10),
+                    child: const Icon(
+                      Icons.person_outline_rounded,
+                      color: teal,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          session.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: navy,
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Answered ${session.answered} of ${session.total}',
+                          style: const TextStyle(
+                            color: Color(0xFF718096),
+                            fontSize: 11,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: statusColor.withValues(alpha: 0.10),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(
+                      _statusLabel(session.status),
+                      style: TextStyle(
+                        color: statusColor,
+                        fontSize: 10,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
-                    const SizedBox(height: 4),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 18),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    'Exam Progress',
+                    style: TextStyle(
+                      color: Color(0xFF718096),
+                      fontSize: 12,
+                    ),
+                  ),
+                  Text(
+                    '${session.answered} / ${session.total}',
+                    style: const TextStyle(
+                      color: navy,
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 9),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: LinearProgressIndicator(
+                  value: session.progress,
+                  minHeight: 8,
+                  backgroundColor: const Color(0xFFE8EDF4),
+                  valueColor: const AlwaysStoppedAnimation<Color>(teal),
+                ),
+              ),
+              const SizedBox(height: 14),
+              if (isActive)
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.timer_outlined,
+                      color: Color(0xFF718096),
+                      size: 17,
+                    ),
+                    const SizedBox(width: 6),
                     Text(
-                      'Session ID: ${session.id}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      'Remaining: ${_formatDuration(session.remainingSeconds)}',
                       style: const TextStyle(
-                        color: Color(0xFF718096),
-                        fontSize: 10,
+                        color: Color(0xFF52657D),
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                )
+              else
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.emoji_events_outlined,
+                      color: Color(0xFF718096),
+                      size: 17,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      'Score: ${session.score ?? 0} / ${session.total}',
+                      style: const TextStyle(
+                        color: navy,
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    const Icon(
+                      Icons.timer_outlined,
+                      color: Color(0xFF718096),
+                      size: 17,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      'Time: ${_formatDuration(session.timeTakenSeconds ?? 0)}',
+                      style: const TextStyle(
+                        color: Color(0xFF52657D),
+                        fontSize: 12,
                       ),
                     ),
                   ],
                 ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 9,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: statusColor.withValues(alpha: 0.10),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  _statusLabel(session.status),
-                  style: TextStyle(
-                    color: statusColor,
-                    fontSize: 10,
-                    fontWeight: FontWeight.bold,
+              const SizedBox(height: 10),
+              const Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  Text(
+                    'View answers',
+                    style: TextStyle(
+                      color: teal,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                ),
+                  SizedBox(width: 4),
+                  Icon(
+                    Icons.arrow_forward_rounded,
+                    size: 15,
+                    color: teal,
+                  ),
+                ],
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
 
-          const SizedBox(height: 18),
-
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text(
-                'Exam Progress',
-                style: TextStyle(
-                  color: Color(0xFF718096),
-                  fontSize: 12,
-                ),
-              ),
-              Text(
-                '${session.answered} / ${session.total}',
-                style: const TextStyle(
-                  color: navy,
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 9),
-
-          ClipRRect(
-            borderRadius: BorderRadius.circular(10),
-            child: LinearProgressIndicator(
-              value: session.progress,
-              minHeight: 8,
-              backgroundColor: const Color(0xFFE8EDF4),
-              valueColor: const AlwaysStoppedAnimation<Color>(teal),
-            ),
-          ),
-
-          const SizedBox(height: 14),
-
-          Row(
-            children: [
-              const Icon(
-                Icons.timer_outlined,
-                color: Color(0xFF718096),
-                size: 17,
-              ),
-              const SizedBox(width: 6),
-              Text(
-                'Remaining: ${_formatDuration(session.remainingSeconds)}',
-                style: const TextStyle(
-                  color: Color(0xFF52657D),
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
-        ],
+  // Bottom sheet showing every question with the candidate's answer.
+  Future<void> _showSessionDetails(
+    BuildContext context,
+    MonitoringProvider provider,
+    CandidateSession session,
+  ) async {
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (_) => _SessionDetailsSheet(
+        session: session,
+        loader: () => provider.loadSessionDetails(session.id),
       ),
     );
   }
@@ -676,9 +717,7 @@ class _MonitoringView extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: const Color(0xFFE8EDF4),
-        ),
+        border: Border.all(color: const Color(0xFFE8EDF4)),
       ),
       child: Column(
         children: [
@@ -733,9 +772,7 @@ class _MonitoringView extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: const Color(0xFFE8EDF4),
-        ),
+        border: Border.all(color: const Color(0xFFE8EDF4)),
       ),
       child: Column(
         children: [
@@ -753,7 +790,7 @@ class _MonitoringView extends StatelessWidget {
           ),
           const SizedBox(height: 17),
           const Text(
-            'No Active Candidates',
+            'No Candidates Yet',
             style: TextStyle(
               color: navy,
               fontSize: 17,
@@ -762,42 +799,12 @@ class _MonitoringView extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           const Text(
-            'Candidate sessions will appear here when candidates start this examination.',
+            'Candidates will appear here when they start this examination.',
             textAlign: TextAlign.center,
             style: TextStyle(
               color: Color(0xFF718096),
               fontSize: 13,
               height: 1.6,
-            ),
-          ),
-          const SizedBox(height: 18),
-          Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: 14,
-              vertical: 10,
-            ),
-            decoration: BoxDecoration(
-              color: teal.withValues(alpha: 0.09),
-              borderRadius: BorderRadius.circular(11),
-            ),
-            child: const Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  Icons.info_outline,
-                  color: teal,
-                  size: 17,
-                ),
-                SizedBox(width: 7),
-                Text(
-                  'Waiting for candidate sessions',
-                  style: TextStyle(
-                    color: navy,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
             ),
           ),
         ],
@@ -811,9 +818,7 @@ class _MonitoringView extends StatelessWidget {
       decoration: BoxDecoration(
         color: const Color(0xFFEAF1F9),
         borderRadius: BorderRadius.circular(15),
-        border: Border.all(
-          color: const Color(0xFFD8E5F3),
-        ),
+        border: Border.all(color: const Color(0xFFD8E5F3)),
       ),
       child: const Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -838,7 +843,7 @@ class _MonitoringView extends StatelessWidget {
                 ),
                 SizedBox(height: 7),
                 Text(
-                  'The screen currently retrieves active sessions from the backend when opened or refreshed. Automatic real-time updates require a realtime connection. The current backend endpoint returns active sessions only.',
+                  'This screen refreshes automatically every 5 seconds and shows all candidate sessions for this exam. Tap a candidate to see each question and their answer.',
                   style: TextStyle(
                     color: Color(0xFF52657D),
                     fontSize: 12,
@@ -869,9 +874,9 @@ class _MonitoringView extends StatelessWidget {
       case CandidateStatus.inProgress:
         return 'In Progress';
       case CandidateStatus.finished:
-        return 'Finished';
+        return 'Completed';
       case CandidateStatus.disconnected:
-        return 'Disconnected';
+        return 'Left / Expired';
     }
   }
 
@@ -882,5 +887,217 @@ class _MonitoringView extends StatelessWidget {
 
     return '${minutes.toString().padLeft(2, '0')}:'
         '${remainingSeconds.toString().padLeft(2, '0')}';
+  }
+}
+
+// Details sheet: one row per question with the candidate's answer.
+class _SessionDetailsSheet extends StatefulWidget {
+  final CandidateSession session;
+  final Future<Map<String, dynamic>?> Function() loader;
+
+  const _SessionDetailsSheet({
+    required this.session,
+    required this.loader,
+  });
+
+  @override
+  State<_SessionDetailsSheet> createState() => _SessionDetailsSheetState();
+}
+
+class _SessionDetailsSheetState extends State<_SessionDetailsSheet> {
+  static const Color navy = Color(0xFF173B67);
+  static const Color green = Color(0xFF21966B);
+  static const Color red = Color(0xFFD94B4B);
+
+  late Future<Map<String, dynamic>?> _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = widget.loader();
+  }
+
+  String _label(bool? value) {
+    if (value == null) return 'No answer';
+    return value ? 'True' : 'False';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final height = MediaQuery.of(context).size.height * 0.85;
+
+    return SizedBox(
+      height: height,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        widget.session.name,
+                        style: const TextStyle(
+                          color: navy,
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        widget.session.status ==
+                                CandidateStatus.inProgress
+                            ? 'In progress • answered ${widget.session.answered} of ${widget.session.total}'
+                            : 'Score ${widget.session.score ?? 0} / ${widget.session.total}',
+                        style: const TextStyle(
+                          color: Color(0xFF718096),
+                          fontSize: 13,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  onPressed: () => Navigator.pop(context),
+                  icon: const Icon(Icons.close),
+                ),
+              ],
+            ),
+          ),
+          const Divider(height: 1),
+          Expanded(
+            child: FutureBuilder<Map<String, dynamic>?>(
+              future: _future,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState != ConnectionState.done) {
+                  return const Center(
+                    child: CircularProgressIndicator(
+                      color: Color(0xFF18A999),
+                    ),
+                  );
+                }
+
+                final data = snapshot.data;
+                final answers = data?['answers'];
+
+                if (data == null || answers is! List) {
+                  return const Center(
+                    child: Text('Could not load answers.'),
+                  );
+                }
+
+                if (answers.isEmpty) {
+                  return const Center(
+                    child: Text('No questions found.'),
+                  );
+                }
+
+                return ListView.separated(
+                  padding: const EdgeInsets.all(16),
+                  itemCount: answers.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 10),
+                  itemBuilder: (context, i) {
+                    final a = Map<String, dynamic>.from(answers[i] as Map);
+                    final bool? given =
+                        a['answer'] is bool ? a['answer'] as bool : null;
+                    final bool? correct = a['correctAnswer'] is bool
+                        ? a['correctAnswer'] as bool
+                        : null;
+                    final bool? isCorrect =
+                        a['isCorrect'] is bool ? a['isCorrect'] as bool : null;
+
+                    final Color color = isCorrect == null
+                        ? const Color(0xFF718096)
+                        : isCorrect
+                            ? green
+                            : red;
+
+                    return Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: color.withValues(alpha: 0.06),
+                        borderRadius: BorderRadius.circular(13),
+                        border: Border.all(
+                          color: color.withValues(alpha: 0.25),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Container(
+                                width: 28,
+                                height: 28,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: color.withValues(alpha: 0.15),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Text(
+                                  '${i + 1}',
+                                  style: TextStyle(
+                                    color: color,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  a['questionText']?.toString() ?? '',
+                                  style: const TextStyle(
+                                    color: navy,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                    height: 1.4,
+                                  ),
+                                ),
+                              ),
+                              Icon(
+                                isCorrect == null
+                                    ? Icons.remove_circle_outline
+                                    : isCorrect
+                                        ? Icons.check_circle_rounded
+                                        : Icons.cancel_rounded,
+                                color: color,
+                                size: 20,
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            'Candidate answer: ${_label(given)}',
+                            style: TextStyle(
+                              color: color,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            'Correct answer: ${_label(correct)}',
+                            style: const TextStyle(
+                              color: Color(0xFF52657D),
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../../../../core/network/api_service.dart';
@@ -12,17 +14,18 @@ class MonitoringProvider extends ChangeNotifier {
   final List<CandidateSession> _sessions = [];
 
   bool isLoading = false;
-  bool _disposed = false;
   String? errorMessage;
   String? nextCursor;
+
+  Timer? _timer;
+  bool _disposed = false;
 
   MonitoringProvider({
     required this.totalQuestions,
     required this.durationMinutes,
   });
 
-  List<CandidateSession> get sessions =>
-      List.unmodifiable(_sessions);
+  List<CandidateSession> get sessions => List.unmodifiable(_sessions);
 
   int get inProgressCount => _sessions
       .where((s) => s.status == CandidateStatus.inProgress)
@@ -40,30 +43,44 @@ class MonitoringProvider extends ChangeNotifier {
 
   bool get hasMore => nextCursor != null && nextCursor!.isNotEmpty;
 
+  // Auto-refresh every 5 seconds.
+  void startPolling(String examId) {
+    _timer?.cancel();
+    _timer = Timer.periodic(const Duration(seconds: 5), (_) {
+      loadSessions(examId, silent: true);
+    });
+  }
+
+  void stopPolling() {
+    _timer?.cancel();
+    _timer = null;
+  }
+
   @override
   void dispose() {
     _disposed = true;
+    _timer?.cancel();
     super.dispose();
   }
 
-  // Don't notify after the screen is closed.
-  @override
-  void notifyListeners() {
-    if (!_disposed) super.notifyListeners();
+  void _notify() {
+    if (!_disposed) notifyListeners();
   }
 
   // Load monitoring sessions from the backend.
   Future<void> loadSessions(
     String examId, {
     bool loadMore = false,
+    bool silent = false,
   }) async {
     if (isLoading) return;
-
     if (loadMore && !hasMore) return;
 
     isLoading = true;
-    errorMessage = null;
-    notifyListeners();
+    if (!silent) {
+      errorMessage = null;
+      _notify();
+    }
 
     try {
       final response = await _apiService.getExamMonitoringSessions(
@@ -85,10 +102,7 @@ class MonitoringProvider extends ChangeNotifier {
 
       if (loadMore) {
         for (final session in loadedSessions) {
-          final index = _sessions.indexWhere(
-            (item) => item.id == session.id,
-          );
-
+          final index = _sessions.indexWhere((s) => s.id == session.id);
           if (index == -1) {
             _sessions.add(session);
           } else {
@@ -102,23 +116,28 @@ class MonitoringProvider extends ChangeNotifier {
       }
 
       nextCursor = response['nextCursor']?.toString();
-      if (nextCursor == 'null' || nextCursor?.isEmpty == true) {
+      if (nextCursor == 'null' || (nextCursor?.isEmpty ?? false)) {
         nextCursor = null;
       }
+      errorMessage = null;
     } catch (e) {
-      errorMessage = e.toString();
+      // Keep showing existing data if a background refresh fails.
+      if (!silent || _sessions.isEmpty) {
+        errorMessage = e.toString();
+      }
     } finally {
       isLoading = false;
-      notifyListeners();
+      _notify();
     }
   }
 
-  // Convert backend session data into CandidateSession.
   CandidateSession _mapSession(Map<String, dynamic> data) {
     final candidate = data['candidate'];
-    final candidateName = candidate is Map
-        ? candidate['name']?.toString()
-        : null;
+    final candidateName =
+        candidate is Map ? candidate['name']?.toString() : null;
+
+    final rawStatus = data['status']?.toString() ?? '';
+    final scoreValue = data['score'];
 
     return CandidateSession(
       id: data['sessionId']?.toString() ?? '',
@@ -126,10 +145,15 @@ class MonitoringProvider extends ChangeNotifier {
           ? 'Unknown candidate'
           : candidateName,
       answered: _toInt(data['answeredCount']),
-      correct: 0,
+      correct: scoreValue == null ? 0 : _toInt(scoreValue),
       total: _toInt(data['totalQuestions'], fallback: totalQuestions),
       remainingSeconds: _toInt(data['remainingSeconds']),
-      status: _mapStatus(data['status']?.toString()),
+      status: _mapStatus(rawStatus),
+      score: scoreValue == null ? null : _toInt(scoreValue),
+      timeTakenSeconds: data['timeTakenSeconds'] == null
+          ? null
+          : _toInt(data['timeTakenSeconds']),
+      rawStatus: rawStatus,
     );
   }
 
@@ -137,14 +161,11 @@ class MonitoringProvider extends ChangeNotifier {
     switch (status) {
       case 'active':
         return CandidateStatus.inProgress;
-
       case 'completed':
         return CandidateStatus.finished;
-
       case 'expired':
       case 'abandoned':
         return CandidateStatus.disconnected;
-
       default:
         return CandidateStatus.disconnected;
     }
@@ -153,68 +174,48 @@ class MonitoringProvider extends ChangeNotifier {
   int _toInt(dynamic value, {int fallback = 0}) {
     if (value is int) return value;
     if (value is num) return value.toInt();
-
     return int.tryParse(value?.toString() ?? '') ?? fallback;
   }
 
-  // Load details for a specific candidate session.
-  Future<Map<String, dynamic>?> loadSessionDetails(
-    String sessionId,
-  ) async {
+  // Load details (with per-question answers) for one candidate session.
+  Future<Map<String, dynamic>?> loadSessionDetails(String sessionId) async {
     try {
-      final response = await _apiService.getExamMonitoringSession(
+      return await _apiService.getExamMonitoringSession(
         sessionId: sessionId,
       );
-
-      final session = response['session'];
-
-      if (session is Map<String, dynamic>) {
-        return session;
-      }
-
-      errorMessage = 'Invalid session details response.';
-      notifyListeners();
-      return null;
     } catch (e) {
       errorMessage = e.toString();
-      notifyListeners();
+      _notify();
       return null;
     }
   }
 
-  // Add or update a candidate session.
   void updateSession(CandidateSession session) {
     final index = _sessions.indexWhere((s) => s.id == session.id);
-
     if (index == -1) {
       _sessions.add(session);
     } else {
       _sessions[index] = session;
     }
-
-    notifyListeners();
+    _notify();
   }
 
-  // Replace all sessions.
   void setSessions(List<CandidateSession> sessions) {
     _sessions
       ..clear()
       ..addAll(sessions);
-
-    notifyListeners();
+    _notify();
   }
 
-  // Remove a candidate session.
   void removeSession(String sessionId) {
     _sessions.removeWhere((s) => s.id == sessionId);
-    notifyListeners();
+    _notify();
   }
 
-  // Clear all monitoring data.
   void clearSessions() {
     _sessions.clear();
     nextCursor = null;
     errorMessage = null;
-    notifyListeners();
+    _notify();
   }
 }

@@ -3,8 +3,12 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/widgets/app_header.dart';
-import '../providers/notifications_provider.dart';
 import '../../data/models/notification_model.dart';
+import '../providers/notifications_provider.dart';
+
+import '../../../exams/data/models/exam_model.dart';
+import '../../../exams/presentation/providers/exams_provider.dart';
+import '../../../monitoring/presentation/screens/monitoring_screen.dart';
 
 class NotificationsScreen extends StatefulWidget {
   const NotificationsScreen({super.key});
@@ -44,12 +48,14 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   }
 
   IconData _notificationIcon(NotificationModel notification) {
-    switch (notification.title) {
-      case 'Exam completed':
+    switch (notification.type) {
+      case 'exam_started':
+        return Icons.play_circle_outline_rounded;
+      case 'exam_completed':
         return Icons.check_circle_outline_rounded;
-      case 'Exam expired':
+      case 'exam_expired':
         return Icons.timer_off_outlined;
-      case 'Exam abandoned':
+      case 'exam_abandoned':
         return Icons.exit_to_app_rounded;
       default:
         return Icons.notifications_active_outlined;
@@ -59,22 +65,45 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   Future<void> _openNotification(
     NotificationModel notification,
   ) async {
-    if (notification.isRead) return;
+    if (!notification.isRead) {
+      try {
+        await context
+            .read<NotificationsProvider>()
+            .markAsRead(notification.notificationId);
+      } catch (_) {}
+    }
 
-    try {
-      await context
-          .read<NotificationsProvider>()
-          .markAsRead(notification.notificationId);
-    } catch (error) {
-      if (!mounted) return;
+    if (!mounted) return;
 
+    final examsProvider = context.read<ExamsProvider>();
+
+    ExamModel? exam = examsProvider.byId(notification.examId);
+
+    if (exam == null) {
+      try {
+        await examsProvider.loadExams();
+      } catch (_) {}
+
+      exam = examsProvider.byId(notification.examId);
+    }
+
+    if (!mounted) return;
+
+    if (exam == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Could not update notification: $error'),
-          backgroundColor: Colors.red.shade700,
+        const SnackBar(
+          content: Text('Exam not found'),
         ),
       );
+      return;
     }
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => MonitoringScreen(exam: exam!),
+      ),
+    );
   }
 
   @override
@@ -113,11 +142,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               children: [
                 _buildSummary(provider),
                 const SizedBox(height: 18),
-
                 ...provider.notifications.map(
-                  (notification) => _buildNotificationCard(
-                    notification,
-                  ),
+                  (notification) => _buildNotificationCard(notification),
                 ),
               ],
             ),
@@ -188,9 +214,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     );
   }
 
-  Widget _buildNotificationCard(
-    NotificationModel notification,
-  ) {
+  Widget _buildNotificationCard(NotificationModel notification) {
     final unread = !notification.isRead;
 
     return InkWell(
@@ -225,7 +249,6 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               ),
             ),
             const SizedBox(width: 12),
-
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -255,9 +278,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                         ),
                     ],
                   ),
-
                   const SizedBox(height: 6),
-
                   Text(
                     notification.message,
                     style: TextStyle(
@@ -266,7 +287,6 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                       color: Colors.grey.shade700,
                     ),
                   ),
-
                   if (notification.examTitle.isNotEmpty) ...[
                     const SizedBox(height: 7),
                     Text(
@@ -278,9 +298,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                       ),
                     ),
                   ],
-
                   const SizedBox(height: 8),
-
                   Text(
                     _formatDate(notification.createdAt),
                     style: TextStyle(

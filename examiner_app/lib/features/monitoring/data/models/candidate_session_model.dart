@@ -1,4 +1,3 @@
-
 enum CandidateStatus {
   inProgress,
   finished,
@@ -13,6 +12,9 @@ class CandidateSession {
   final int total;
   final int remainingSeconds;
   final CandidateStatus status;
+  final int? score;
+  final int? timeTakenSeconds;
+  final String rawStatus;
 
   const CandidateSession({
     required this.id,
@@ -22,6 +24,9 @@ class CandidateSession {
     required this.total,
     required this.remainingSeconds,
     required this.status,
+    this.score,
+    this.timeTakenSeconds,
+    this.rawStatus = '',
   });
 
   double get progress {
@@ -41,6 +46,9 @@ class CandidateSession {
     int? total,
     int? remainingSeconds,
     CandidateStatus? status,
+    int? score,
+    int? timeTakenSeconds,
+    String? rawStatus,
   }) {
     return CandidateSession(
       id: id,
@@ -50,6 +58,9 @@ class CandidateSession {
       total: total ?? this.total,
       remainingSeconds: remainingSeconds ?? this.remainingSeconds,
       status: status ?? this.status,
+      score: score ?? this.score,
+      timeTakenSeconds: timeTakenSeconds ?? this.timeTakenSeconds,
+      rawStatus: rawStatus ?? this.rawStatus,
     );
   }
 }
