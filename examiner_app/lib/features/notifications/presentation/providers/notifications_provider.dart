@@ -1,4 +1,3 @@
-
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -14,6 +13,12 @@ class NotificationsProvider extends ChangeNotifier {
   bool _isLoading = false;
   bool _isUpdating = false;
   String? _errorMessage;
+
+  final Set<String> _seenIds = {};
+  bool _firstLoadDone = false;
+
+  /// Fires when a brand new unread notification arrives (not on first load).
+  void Function(NotificationModel)? onNewNotification;
 
   Timer? _pollingTimer;
 
@@ -47,6 +52,14 @@ class NotificationsProvider extends ChangeNotifier {
       _notifications = data
           .map((item) => NotificationModel.fromJson(item))
           .toList();
+
+      for (final n in _notifications) {
+        final isNew = _seenIds.add(n.notificationId);
+        if (isNew && _firstLoadDone && !n.isRead) {
+          onNewNotification?.call(n);
+        }
+      }
+      _firstLoadDone = true;
 
       _errorMessage = null;
     } catch (e) {

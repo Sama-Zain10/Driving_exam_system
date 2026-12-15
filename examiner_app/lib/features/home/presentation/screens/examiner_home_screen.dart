@@ -1,8 +1,10 @@
-
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../../categories/presentation/screens/categories_screen.dart';
 import '../../../monitoring/presentation/screens/monitoring_overview_screen.dart';
+import '../../../notifications/presentation/providers/notifications_provider.dart';
+import '../../../notifications/presentation/screens/notifications_screen.dart';
 import 'examiner_dashboard_screen.dart';
 
 class ExaminerHomeScreen extends StatefulWidget {
@@ -17,6 +19,51 @@ class _ExaminerHomeScreenState extends State<ExaminerHomeScreen> {
   static const Color secondary = Color(0xFF18A999);
 
   int _selectedIndex = 0;
+  NotificationsProvider? _notifications;
+
+  @override
+  void initState() {
+    super.initState();
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+
+      _notifications = context.read<NotificationsProvider>();
+
+      _notifications!.onNewNotification = (n) {
+        if (!mounted) return;
+
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              duration: const Duration(seconds: 6),
+              behavior: SnackBarBehavior.floating,
+              backgroundColor: primary,
+              content: Text('${n.title}: ${n.message}'),
+              action: SnackBarAction(
+                label: 'VIEW',
+                textColor: secondary,
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const NotificationsScreen(),
+                    ),
+                  );
+                },
+              ),
+            ),
+          );
+      };
+    });
+  }
+
+  @override
+  void dispose() {
+    _notifications?.onNewNotification = null;
+    super.dispose();
+  }
 
   void _navigateToTab(int index) {
     if (index < 0 || index > 2) return;
